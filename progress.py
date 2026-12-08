@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 import insights
 import insights_writer
+import score_match
 from class_match import assignments_for_class
 
 HISTORY_START = date(2026, 9, 11)
@@ -189,52 +190,83 @@ def _impact_line(cause):
     }
 
 
-def _impact_missing(move_day, log_rows, course):
-    """Plain reason when explain_move cannot state a share."""
+REASON_PRIOR_DAY = "Impact not kept. The day before was not saved, so the point share can’t be computed."
+REASON_PRIOR_SCORES = "Impact not kept. Scores from the day before were not saved."
+REASON_LATER_SCORES = "Impact not kept. Scores from that day were not saved."
+REASON_TRIMMED = "Impact not kept. That day’s scores were cut to fit, so the point share can’t be computed."
+REASON_SAME = (
+    "Impact not kept. The saved scores are the same as the day before, "
+    "so this change isn’t from a new or rescored assignment."
+)
+REASON_UNMATCHED = "Impact not kept. The saved scores don’t match this gradebook, so the point share can’t be computed."
+REASON_ESTIMATE = "Impact not kept. The estimate doesn’t match the posted change, so the point share isn’t shown."
+REASON_BEFORE_LOG = "Impact not kept. This is before the scored log. No assignment points were saved."
+REASON_NO_WEIGHTS = "Impact not kept. This class has no category weights, so the point share can’t be computed."
+REASON_SMALL = "Impact not kept. The posted change is under half a point, so no share is shown."
+
+
+def _named_on_day(log_rows, course, move_day):
     named = [
         row for row in log_rows
-        if row.get("class") == course and not row.get("baseline") and _parse_day(row.get("first_seen")) == move_day
+        if not row.get("baseline")
+        and _parse_day(row.get("first_seen")) == move_day
+        and (row.get("class") == course or _norm_class(row.get("class")) == _norm_class(course))
     ]
-    if named:
-        row = named[0]
-        score = ""
-        if row.get("earned") is not None and row.get("possible") is not None:
-            score = f" · {score_text(row['earned'], row['possible'])}"
-        title = row.get("title") or "A new score"
-        return {
-            "text": (
-                f"{title}{score} · impact not kept. "
-                "The day before was not saved, so the point share can’t be computed."
-            ),
-            "impacts": [],
-        }
-    seen_days = [
+    return named[0] if named else None
+
+
+def _with_named_score(reason, log_rows, course, move_day):
+    """Name the new score when the reason is that a day or its scores are missing."""
+    if reason not in (REASON_PRIOR_DAY, REASON_PRIOR_SCORES, REASON_LATER_SCORES):
+        return reason
+    row = _named_on_day(log_rows, course, move_day)
+    if row is None:
+        return reason
+    score = ""
+    if row.get("earned") is not None and row.get("possible") is not None:
+        score = f" · {score_text(row['earned'], row['possible'])}"
+    title = row.get("title") or "A new score"
+    detail = reason.split(". ", 1)[1] if ". " in reason else reason
+    return f"{title}{score} · impact not kept. {detail}"
+
+
+def _seen_days(log_rows, course):
+    days = [
         _parse_day(row.get("first_seen")) for row in log_rows
-        if (row.get("class") == course or _norm_class(row.get("class")) == _norm_class(course))
+        if row.get("class") == course or _norm_class(row.get("class")) == _norm_class(course)
     ]
-    seen_days = [day for day in seen_days if day]
-    if not seen_days or move_day < min(seen_days):
-        return {
-            "text": "Impact not kept. This is before the scored log. No assignment points were saved.",
-            "impacts": [],
-        }
-    return {
-        "text": "Impact not kept. Scores from the day before were not saved.",
-        "impacts": [],
-    }
+    return [day for day in days if day]
+
+
+def _missing_text(earlier, later, log_rows, course, reason):
+    """The card sentence. A failed estimate does not claim the prior day is missing."""
+    if reason is None:
+        gap = (later["date"] - earlier["date"]).days > 1
+        seen = _seen_days(log_rows, course)
+        before_log = not seen or later["date"] < min(seen)
+        if gap and not earlier.get("scores") and not later.get("scores"):
+            reason = REASON_PRIOR_DAY
+        elif not earlier.get("scores") and before_log:
+            reason = REASON_BEFORE_LOG
+        elif not earlier.get("scores"):
+            reason = REASON_PRIOR_SCORES
+        elif not later.get("scores"):
+            reason = REASON_LATER_SCORES
+        else:
+            reason = REASON_UNMATCHED
+    return _with_named_score(reason, log_rows, course, later["date"])
 
 
 def _model_for(class_meta, student, score_map):
     assignments = []
     for assignment in assignments_for_class(student, class_meta):
-        key = insights.slug(assignment.get("description"))
-        scored = score_map.get(key) if score_map else None
-        if not isinstance(scored, (list, tuple)) or len(scored) < 2:
+        saved = score_match.lookup_saved_score(score_map, assignment) if score_map else None
+        if saved is None:
             continue
         assignments.append({
             **assignment,
-            "points_earned": scored[0],
-            "points_possible": scored[1],
+            "points_earned": saved["earned"],
+            "points_possible": saved["possible"],
         })
     return insights.build_class_model(
         class_meta.get("course_name") or "",
@@ -243,7 +275,8 @@ def _model_for(class_meta, student, score_map):
     )
 
 
-# Snapshots keep score maps for three days. A map further out is a later gradebook, not the move.
+# A move whose own map was never stored can borrow one from the next few days.
+# Older publishes kept maps for three days only. A map further out is a later gradebook.
 SCORE_MAP_LAG_DAYS = 3
 
 
@@ -269,44 +302,114 @@ def _map_for_move(points, later, log_rows, course):
     return score_map, future, bool(future.get("scores_trimmed"))
 
 
-def _explain(class_meta, student, course, earlier, later, points, log_rows):
-    if earlier.get("scores") and later.get("scores"):
-        prior, current = earlier["scores"], later["scores"]
-        new_keys = [key for key in current if key not in prior]
-        prior_scores = {}
-        for key, value in current.items():
-            old = prior.get(key)
-            if not isinstance(old, (list, tuple)) or len(old) < 2 or not isinstance(value, (list, tuple)) or len(value) < 2:
-                continue
-            if (old[0], old[1]) != (value[0], value[1]):
-                prior_scores[key] = (old[0], old[1])
-        model = _model_for(class_meta, student, current)
-        trimmed = earlier.get("scores_trimmed", False)
-    else:
-        score_map, _future, trimmed = _map_for_move(points, later, log_rows, course)
-        if not score_map:
-            return None
-        new_keys = []
+def _log_matches_assignment(row, assignment):
+    """True when a scored-log row is this gradebook row, including after a retitle."""
+    if insights.slug(row.get("title")) == insights.slug(assignment.get("description")):
+        return True
+    if insights.slug(row.get("key")) and insights.slug(row.get("key")) == insights.slug(assignment.get("description")):
+        return True
+    identity = score_match.assignment_score_identity(assignment)
+    category = score_match.title_key(row.get("category"))
+    due = str(row.get("due") or "")[:10]
+    possible = score_match.points_token(row.get("possible"))
+    if (
+        identity["category"]
+        and category
+        and identity["category"] == category
+        and identity["due"]
+        and due
+        and identity["due"] == due
+        and identity["possible"] is not None
+        and possible is not None
+        and score_match.points_token(identity["possible"]) == possible
+    ):
+        return True
+    number = str(row.get("number") or "").strip()
+    return bool(number and identity["number"] and number == identity["number"])
+
+
+def _changes_against(earlier_scores, later_scores, student, class_meta):
+    """(new title keys, prior points, how many later scores matched the gradebook)."""
+    new_keys = []
+    prior_scores = {}
+    matched = 0
+    for assignment in assignments_for_class(student, class_meta):
+        current = score_match.lookup_saved_score(later_scores, assignment)
+        if current is None:
+            continue
+        matched += 1
+        key = insights.slug(assignment.get("description"))
+        old = score_match.lookup_saved_score(earlier_scores, assignment) if earlier_scores else None
+        if old is None:
+            new_keys.append(key)
+        elif (old["earned"], old["possible"]) != (current["earned"], current["possible"]):
+            prior_scores[key] = (old["earned"], old["possible"])
+    return new_keys, prior_scores, matched
+
+
+def _logged_new_keys(log_rows, course, move_day, student, class_meta, score_map):
+    """Title keys of gradebook rows the log first saw on the move day and the map still has."""
+    keys = []
+    for assignment in assignments_for_class(student, class_meta):
+        if score_match.lookup_saved_score(score_map, assignment) is None:
+            continue
         for row in log_rows:
-            if row.get("class") == course or _norm_class(row.get("class")) == _norm_class(course):
-                if row.get("baseline"):
-                    continue
-                if _parse_day(row.get("first_seen")) == later["date"]:
-                    new_keys.append(insights.slug(row.get("title")))
-        if not new_keys:
-            return None
-        prior_scores = {}
-        model = _model_for(class_meta, student, score_map)
+            if row.get("baseline"):
+                continue
+            if row.get("class") != course and _norm_class(row.get("class")) != _norm_class(course):
+                continue
+            if _parse_day(row.get("first_seen")) != move_day:
+                continue
+            if _log_matches_assignment(row, assignment):
+                keys.append(insights.slug(assignment.get("description")))
+                break
+    return keys
+
+
+def _finish_explain(model, course, earlier, later, new_keys, prior_scores, trimmed, matched):
     if model is None:
-        return None
+        return None, REASON_NO_WEIGHTS
     fact = insights.explain_move(
         model, course, earlier["pct"], later["pct"], earlier["date"].isoformat(),
         new_keys, prior_scores, trimmed,
     )
-    if fact is None or not insights_writer.cause_allowed(fact):
-        return None
+    if fact is None:
+        return None, REASON_SMALL
+    if fact.get("coverage_trimmed") or trimmed:
+        return None, REASON_TRIMMED
+    if not fact.get("causes") and fact.get("coverage") is None:
+        if new_keys or prior_scores:
+            return None, REASON_UNMATCHED
+        if matched:
+            return None, REASON_SAME
+        return None, REASON_UNMATCHED
+    if not insights_writer.cause_allowed(fact):
+        return None, REASON_ESTIMATE
     lines = [line for line in (_impact_line(cause) for cause in fact.get("causes") or []) if line]
-    return lines or None
+    return (lines or None), (None if lines else REASON_ESTIMATE)
+
+
+def _explain(class_meta, student, course, earlier, later, points, log_rows):
+    if earlier.get("scores_trimmed") or later.get("scores_trimmed"):
+        return None, REASON_TRIMMED
+    if earlier.get("scores") and later.get("scores"):
+        new_keys, prior_scores, matched = _changes_against(
+            earlier["scores"], later["scores"], student, class_meta,
+        )
+        if matched == 0:
+            return None, REASON_UNMATCHED
+        model = _model_for(class_meta, student, later["scores"])
+        return _finish_explain(model, course, earlier, later, new_keys, prior_scores, False, matched)
+    score_map, _future, trimmed = _map_for_move(points, later, log_rows, course)
+    if trimmed:
+        return None, REASON_TRIMMED
+    if not score_map:
+        return None, None
+    new_keys = _logged_new_keys(log_rows, course, later["date"], student, class_meta, score_map)
+    if not new_keys:
+        return None, REASON_UNMATCHED
+    model = _model_for(class_meta, student, score_map)
+    return _finish_explain(model, course, earlier, later, new_keys, {}, False, 1)
 
 
 def _norm_class(name):
@@ -314,8 +417,8 @@ def _norm_class(name):
 
 
 def _move_view(class_meta, student, course, earlier, later, log_rows, today, points):
-    impacts = _explain(class_meta, student, course, earlier, later, points, log_rows) if class_meta is not None else None
-    missing = None if impacts else _impact_missing(later["date"], log_rows, course)
+    impacts, reason = _explain(class_meta, student, course, earlier, later, points, log_rows) if class_meta is not None else (None, None)
+    missing = None if impacts else _missing_text(earlier, later, log_rows, course, reason)
     recent = later["date"] >= today - timedelta(days=RECENT_DAYS - 1)
     return {
         "date": later["date"].isoformat(),
@@ -326,7 +429,7 @@ def _move_view(class_meta, student, course, earlier, later, log_rows, today, poi
         "to_percent": later["rounded"],
         "direction": "up" if later["pct"] > earlier["pct"] else "down",
         "impacts": impacts or [],
-        "missing": None if impacts else missing["text"],
+        "missing": None if impacts else missing,
     }
 
 
@@ -370,7 +473,7 @@ def _trend_note(flagged, drops, points, today):
     if not _moves(points):
         return "Steady."
     if len(recent) == 1 and recent[0][1]["pct"] < recent[0][0]["pct"] and recent[0][1]["letter"] != points[0]["letter"]:
-        return "One drop. Impact not saved."
+        return "One drop."
     return ""
 
 
@@ -410,10 +513,13 @@ def _summary(classes):
         ]
         if bare:
             move = next(move for move in bare[0]["recent"] if move["direction"] == "down" and not move["impacts"])
+            missing = move.get("missing") or ""
+            saved = "not saved" in missing or "before the scored log" in missing
+            tail = "and the impact was not saved." if saved else "and the point share isn’t shown."
             sentences.append(
                 f"{bare[0]['course']} fell once, from {_article(move['from_letter'])} {move['from_letter']} "
                 f"to {_article(move['to_letter'])} {move['to_letter']}, "
-                "and the impact was not saved."
+                f"{tail}"
             )
         named = bare[0] if bare else None
         slipped = [
