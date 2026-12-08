@@ -5,6 +5,7 @@ rows: view 391,126, assignments_by_class 184,075, classroom 262,935. The view
 was that large because every raw row was copied into it. This test grows the
 row count, not a Classroom filler string.
 """
+import copy
 import unittest
 from datetime import datetime
 
@@ -220,6 +221,43 @@ class ViewBoundTests(unittest.TestCase):
         kept = data["students"][0]
         self.assertEqual(kept["classroom"]["courses"][0]["items"][0]["title"], "Keep")
         self.assertEqual(kept["assignments_by_class"][0]["assignments"][0]["classroom"], stamp)
+
+
+class SnapshotCapTests(unittest.TestCase):
+    """One history snapshot, per student, with the score maps kept.
+
+    family-data rejects a snapshot over 20,000 JSON chars. The fitter starts
+    dropping scores at 19,000, so a 3x gradebook has to land under that with
+    the maps still complete.
+    """
+
+    def test_a_3x_gradebook_snapshot_keeps_every_score_under_the_cap(self):
+        self.assertEqual(scraper.FAMILY_LATEST_MAX_CHARS, 900_000)
+        self.assertEqual(scraper.FAMILY_LATEST_TARGET_CHARS, 860_000)
+        sizes = []
+        for count in (BASE_COUNTS[0] * 3, BASE_COUNTS[1] * 3):
+            student = _student(1, count, 1000)
+            snap = scraper.build_student_snapshot(student, [], include_items=True)
+            snap["since_yesterday"] = "Course 1 is up 2 points."
+            snap["change_note_date"] = snap["date"]
+            snap["change_events"] = [{
+                "type": "marked",
+                "class_name": "Course 1",
+                "title": "Homework set 001",
+                "due": "2026-09-15",
+            }]
+            for row in snap["classes"].values():
+                row["missing_count"] = 8
+                row["missing_names"] = [f"Missing homework {i}" for i in range(8)]
+            size = scraper.snapshot_json_chars(snap)
+            sizes.append(size)
+            scored = sum(len(row.get("scores") or {}) for row in snap["classes"].values())
+            self.assertGreater(scored, count // 2)
+            self.assertLess(size, 20_000, sizes)
+            self.assertLess(size, scraper.SNAPSHOT_MAX_CHARS, sizes)
+            self.assertEqual(scraper.fit_snapshot_scores(copy.deepcopy(snap)), 0)
+        # Room to spare: the larger snapshot stays at least 4,000 under the cap.
+        self.assertLess(max(sizes), 16_000, sizes)
 
 
 if __name__ == "__main__":

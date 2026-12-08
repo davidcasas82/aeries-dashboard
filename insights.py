@@ -106,12 +106,21 @@ def _bucket_totals(model, bucket):
     return earned, possible
 
 
-def grade(model):
-    """Weighted class percent. Buckets with nothing scored drop out, like Aeries."""
+def grade(model, empty_as_zero=False):
+    """Weighted class percent.
+
+    Buckets with nothing scored drop out. That matches an Aeries gradebook that
+    leaves an empty category out of the average. Some gradebooks count the empty
+    category as 0% instead, and dropping it sends the estimated impact the wrong
+    way. empty_as_zero counts those buckets as 0%. explain_move turns it on only
+    when that average is the one that matches the posted percents.
+    """
     total_w = total = 0.0
     for bucket in model.buckets:
         earned, possible = _bucket_totals(model, bucket)
         if possible <= 0:
+            if empty_as_zero and bucket.weight and earned <= 0:
+                total_w += bucket.weight
             continue
         total_w += bucket.weight
         total += bucket.weight * earned / possible * 100.0
@@ -643,7 +652,7 @@ def revert(model, changes):
     return ClassModel(model.name, model.layout, tuple(buckets), model.min_pct, model.max_pct)
 
 
-def _shares(model, changes):
+def _shares(model, changes, empty_as_zero=False):
     """Each change's order-averaged share of the move (Shapley). The shares sum to `explained` exactly.
 
     Leave-one-out costs (a cause's `points`) don't add up when a bucket gains several scores at once,
@@ -657,7 +666,10 @@ def _shares(model, changes):
 
     def value(applied):
         if applied not in memo:
-            memo[applied] = grade(revert(model, {k: changes[k] for k in keys if k not in applied}))
+            memo[applied] = grade(
+                revert(model, {k: changes[k] for k in keys if k not in applied}),
+                empty_as_zero=empty_as_zero,
+            )
         return memo[applied]
 
     weights = [factorial(size) * factorial(n - size - 1) / factorial(n) for size in range(n)]
@@ -673,6 +685,36 @@ def _shares(model, changes):
                 total += weights[size] * (with_key - without_key)
         shares[key] = total
     return shares
+
+
+def _count_empty_as_zero(model, changes, from_pct, to_pct):
+    """True when an empty category has to count as 0% for the model to track the posted percents.
+
+    Dropping it stays the default whenever that already lands within MATCH_TOLERANCE.
+    """
+    prior = revert(model, changes)
+
+    def miss(flag):
+        now = grade(model, empty_as_zero=flag)
+        before = grade(prior, empty_as_zero=flag)
+        if now is None or before is None:
+            return None
+        errs = []
+        if to_pct is not None:
+            errs.append(abs(now - float(to_pct)))
+        if from_pct is not None:
+            errs.append(abs(before - float(from_pct)))
+        return max(errs) if errs else 0.0
+
+    drop_miss = miss(False)
+    zero_miss = miss(True)
+    if zero_miss is None:
+        return False
+    if drop_miss is None:
+        return zero_miss < MATCH_TOLERANCE
+    if drop_miss < MATCH_TOLERANCE:
+        return False
+    return zero_miss + 1e-9 < drop_miss
 
 
 def explain_move(model, name, from_pct, to_pct, since, new_keys, prior_scores=None, scores_trimmed=False):
@@ -707,18 +749,21 @@ def explain_move(model, name, from_pct, to_pct, since, new_keys, prior_scores=No
     for key, old in (prior_scores or {}).items():
         if key in present and key not in changes and old is not None:
             changes[key] = (float(old[0]), float(old[1]))
-    now = grade(model)
-    if now is None or not changes:
+    if not changes:
         return fact
-    before_all = grade(revert(model, changes))
-    shares = _shares(model, changes) if before_all is not None else None
+    empty_as_zero = _count_empty_as_zero(model, changes, from_pct, to_pct)
+    now = grade(model, empty_as_zero=empty_as_zero)
+    if now is None:
+        return fact
+    before_all = grade(revert(model, changes), empty_as_zero=empty_as_zero)
+    shares = _shares(model, changes, empty_as_zero) if before_all is not None else None
     seen = set()
     for bucket in model.buckets:
         for score in bucket.scores:
             if score.key not in changes or score.key in seen:
                 continue
             seen.add(score.key)
-            before = grade(revert(model, {score.key: changes[score.key]}))
+            before = grade(revert(model, {score.key: changes[score.key]}), empty_as_zero=empty_as_zero)
             cost = round(now - before, 2) if before is not None else round(now - from_pct, 2)
             share = round(shares[score.key], 2) if shares else None
             if abs(cost) < CAUSE_MIN_POINTS and (share is None or abs(share) < CAUSE_MIN_POINTS):

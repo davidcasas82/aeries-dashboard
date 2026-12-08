@@ -14,6 +14,8 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
 import classroom
+import score_match
+from score_match import assignment_score_identity, pair_score_entries
 from class_match import (  # noqa: F401
     _norm_course_name,
     assignments_for_class,
@@ -93,10 +95,9 @@ HISTORY_MAX_DAYS = 120
 HISTORY_MISSING_NAMES_CAP = 8
 HISTORY_ITEM_DAYS = 14
 HISTORY_ITEM_CAP = 12
-# Per-item scores ride on the newest few snapshots only: enough for a day-to-day diff.
-HISTORY_SCORE_DAYS = 3
 # family-data rejects a history snapshot whose JSON.stringify length is over 20,000 (MAX_SNAPSHOT
-# in grades.js) and the whole PUT fails. Score maps are trimmed to keep each snapshot under this.
+# in grades.js) and the whole PUT fails. One day's score map is trimmed to keep that snapshot
+# under this. Older days keep their maps; nothing here deletes a stored day.
 SNAPSHOT_MAX_CHARS = 19_000
 PCT_HISTORY_UI_POINTS = 30
 TREND_DELTA_THRESHOLD = 2.0  # percentage points over 7d for improve/slip labels
@@ -3156,7 +3157,7 @@ def is_evening_snapshot(now=None):
 
 
 def _history_item_key(title):
-    return re.sub(r"[^a-z0-9]+", "", (title or "").lower())
+    return score_match.title_key(title)
 
 
 def snapshot_item_state(assignment):
@@ -3234,14 +3235,28 @@ def snapshot_items_for_class(assignments, today, keep_keys=None):
 
 
 def snapshot_scores_for_class(assignments):
-    """{title key: [earned, possible, due]} for every numeric score, so tomorrow can tell new and changed
-    scores apart. due (YYYY-MM-DD or "") orders the trim when a snapshot runs long."""
+    """{title key: [earned, possible, due, number]} for every numeric score.
+
+    The title key is what older snapshots used. The assignment number, when Aeries
+    has one, is how a later day recognizes the same row after a retitle. With no
+    number, the category is stored so a day can fall back to category + due + points.
+    due (YYYY-MM-DD or "") orders the trim when a snapshot runs long.
+    """
     scores = {}
     for assignment in assignments or []:
         key = _history_item_key(assignment.get("description"))
         earned, possible = assignment.get("points_earned"), assignment.get("points_possible")
-        if key and earned is not None and possible is not None:
-            scores[key] = [earned, possible, _snapshot_due_iso(assignment)]
+        if not key or earned is None or possible is None:
+            continue
+        entry = [earned, possible, _snapshot_due_iso(assignment)]
+        number = str(assignment.get("number") or "").strip()
+        category = (assignment.get("category") or "").strip()
+        if number:
+            entry.append(number)
+        elif category:
+            entry.append("")
+            entry.append(category)
+        scores[key] = entry
     return scores
 
 
@@ -3541,7 +3556,7 @@ def latest_since_yesterday(history, student_sn):
 
 
 def _strip_stale_snapshot_items(snaps):
-    """Assignment lists live on the last 14 days and score maps on the last 3. Older days keep percent, mark, and counts."""
+    """Assignment lists live on the last 14 days. Score maps stay on every day."""
     if not snaps:
         return snaps
     newest = _parse_iso_date(snaps[-1].get("date"))
@@ -3552,13 +3567,10 @@ def _strip_stale_snapshot_items(snaps):
         if not day:
             continue
         age = (newest - day).days
+        if age <= HISTORY_ITEM_DAYS:
+            continue
         for class_row in (snap.get("classes") or {}).values():
-            if not isinstance(class_row, dict):
-                continue
-            if age > HISTORY_SCORE_DAYS:
-                class_row.pop("scores", None)
-                class_row.pop("scores_trimmed", None)
-            if age > HISTORY_ITEM_DAYS:
+            if isinstance(class_row, dict):
                 class_row.pop("items", None)
     return snaps
 
@@ -4922,8 +4934,10 @@ def previous_snapshot(history, student_sn, before_date):
 def score_changes(prior_class_row, assignments, prior_date=None):
     """(new_keys, prior_scores): scores that are new or changed since the prior snapshot.
 
-    With the prior's score map, a score is new when its key wasn't scored then and changed when the
-    points differ; prior_scores holds the old [earned, possible]. Older snapshots only have the capped
+    With the prior's score map, a score is new when it doesn't pair with one scored then and changed
+    when the points differ. Pairing uses the assignment number, then category + due + points, then
+    the title, then a unique due + points. prior_scores holds the old [earned, possible]. Older
+    snapshots only have the capped
     item list, so a score counts as new when that list had it unscored, or when it's missing from a list
     that would have shown it (due within HISTORY_ITEM_DAYS of the prior day, list under the cap).
     A changed score can't be seen without the map. A class whose map was trimmed (scores_trimmed)
@@ -4939,13 +4953,17 @@ def score_changes(prior_class_row, assignments, prior_date=None):
         if key and assignment.get("points_earned") is not None and assignment.get("points_possible") is not None:
             scored.append((key, assignment))
     if isinstance(row.get("scores"), dict):
-        before = row["scores"]
-        for key, assignment in scored:
-            old = before.get(key)
-            if not isinstance(old, (list, tuple)) or len(old) < 2:
+        before = score_match.score_entries(row["scores"])
+        current = [assignment_score_identity(assignment) for _key, assignment in scored]
+        paired = pair_score_entries(before, current)
+        for index, (key, assignment) in enumerate(scored):
+            prior_index = paired.get(index)
+            if prior_index is None:
                 new_keys.append(key)
-            elif (old[0], old[1]) != (assignment.get("points_earned"), assignment.get("points_possible")):
-                prior_scores[key] = (old[0], old[1])
+                continue
+            old = before[prior_index]
+            if (old["earned"], old["possible"]) != (assignment.get("points_earned"), assignment.get("points_possible")):
+                prior_scores[key] = (old["earned"], old["possible"])
         return new_keys, prior_scores
     if not isinstance(row.get("items"), list):
         return new_keys, prior_scores

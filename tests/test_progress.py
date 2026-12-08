@@ -130,6 +130,195 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(earlier[0]["impacts"], [])
         self.assertIn("Quiz", earlier[0]["missing"])
         self.assertIn("impact not kept", earlier[0]["missing"])
+        self.assertIn("Scores from the day before were not saved", earlier[0]["missing"])
+        self.assertNotIn("day before was not saved", earlier[0]["missing"])
+
+    def test_a_retitle_pairs_by_assignment_number(self):
+        insight = {"layout": "percent_of_grade", "categories": [{"name": "Tests", "weight_pct": 100}]}
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra", "counted_insight": insight}],
+            "assignments_by_class": [{
+                "class_name": "Algebra", "period": 1,
+                "assignments": [{
+                    "description": "Theme Analysis",
+                    "category": "Tests",
+                    "number": "4",
+                    "points_earned": 6.5,
+                    "points_possible": 10,
+                    "score_raw": "6.5 / 10",
+                    "due_date": "12/04/2026",
+                }],
+            }],
+        }
+        snaps = [
+            _snap("2026-11-21", 100, "A", {"oldthemeanalysis": [10, 10, "2026-12-04", "4"]}),
+            _snap("2026-11-22", 65, "D", {"themeanalysis": [6.5, 10, "2026-12-04", "4"]}),
+        ]
+        move = progress.build_student(student, snaps, [], TODAY)["classes"][0]["recent"][0]
+        self.assertTrue(move["impacts"])
+        self.assertIn("Theme Analysis", move["impacts"][0]["text"])
+        self.assertIn("down", move["impacts"][0]["text"])
+        self.assertIsNone(move["missing"])
+
+    def test_a_legacy_retitle_pairs_by_due_date_and_points(self):
+        insight = {"layout": "percent_of_grade", "categories": [{"name": "Tests", "weight_pct": 100}]}
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra", "counted_insight": insight}],
+            "assignments_by_class": [{
+                "class_name": "Algebra", "period": 1,
+                "assignments": [
+                    {
+                        "description": "Quiz",
+                        "category": "Tests",
+                        "points_earned": 10,
+                        "points_possible": 10,
+                        "score_raw": "10 / 10",
+                        "due_date": "11/01/2026",
+                    },
+                    {
+                        "description": "Theme Analysis",
+                        "category": "Tests",
+                        "points_earned": 6.5,
+                        "points_possible": 10,
+                        "score_raw": "6.5 / 10",
+                        "due_date": "12/04/2026",
+                    },
+                ],
+            }],
+        }
+        # The prior day has no score map. The move day's map still uses the old title.
+        snaps = [
+            _snap("2026-11-21", 100, "A"),
+            _snap("2026-11-22", 82.5, "B", {
+                "quiz": [10, 10, "2026-11-01"],
+                "oldthemename": [6.5, 10, "2026-12-04"],
+            }),
+        ]
+        log_rows = [{
+            "class": "Algebra",
+            "title": "Old Theme Name",
+            "category": "Tests",
+            "due": "2026-12-04",
+            "possible": 10,
+            "earned": 6.5,
+            "first_seen": "2026-11-22",
+            "baseline": False,
+        }]
+        move = progress.build_student(student, snaps, log_rows, TODAY)["classes"][0]["recent"][0]
+        self.assertTrue(move["impacts"])
+        self.assertIn("Theme Analysis", move["impacts"][0]["text"])
+        self.assertIsNone(move["missing"])
+
+    def test_an_empty_category_counted_as_zero_shows_the_rise(self):
+        names = ("Warmup", "Fitness", "Skills", "Checkpoint", "Participation")
+        insight = {
+            "layout": "percent_of_grade",
+            "categories": [{"name": name, "weight_pct": 20} for name in names],
+        }
+        rows = [
+            ("Warmup", 10, 10, "11/01/2026", "1"),
+            ("Fitness", 29, 30, "11/02/2026", "2"),
+            ("Skills", 10, 10, "11/03/2026", "3"),
+            ("Checkpoint", 5, 10, "10/02/2026", "4"),
+            ("Participation", 263, 300, "11/04/2026", "5"),
+        ]
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra", "counted_insight": insight}],
+            "assignments_by_class": [{
+                "class_name": "Algebra", "period": 1,
+                "assignments": [{
+                    "description": title,
+                    "category": title,
+                    "number": number,
+                    "points_earned": earned,
+                    "points_possible": possible,
+                    "score_raw": f"{earned} / {possible}",
+                    "due_date": due,
+                } for title, earned, possible, due, number in rows],
+            }],
+        }
+        then = {
+            "warmup": [10, 10, "2026-11-01", "1"],
+            "fitness": [29, 30, "2026-11-02", "2"],
+            "skills": [10, 10, "2026-11-03", "3"],
+            "participation": [263, 300, "2026-11-04", "5"],
+        }
+        now = dict(then, checkpoint=[5, 10, "2026-10-02", "4"])
+        snaps = [
+            _snap("2026-11-21", 76.87, "C", then),
+            _snap("2026-11-22", 86.87, "B", now),
+        ]
+        move = progress.build_student(student, snaps, [], TODAY)["classes"][0]["recent"][0]
+        self.assertTrue(move["impacts"])
+        self.assertIn("up", move["impacts"][0]["text"])
+        self.assertIn("Checkpoint", move["impacts"][0]["text"])
+        self.assertIsNone(move["missing"])
+
+    def test_a_rejected_estimate_names_the_mismatch(self):
+        insight = {"layout": "percent_of_grade", "categories": [{"name": "Tests", "weight_pct": 100}]}
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra", "counted_insight": insight}],
+            "assignments_by_class": [{
+                "class_name": "Algebra", "period": 1,
+                "assignments": [
+                    {"description": "Quiz", "category": "Tests", "points_earned": 9, "points_possible": 10, "score_raw": "9 / 10", "due_date": "11/01/2026"},
+                    {"description": "Exam", "category": "Tests", "points_earned": 5, "points_possible": 10, "score_raw": "5 / 10", "due_date": "11/22/2026"},
+                ],
+            }],
+        }
+        snaps = [
+            _snap("2026-11-21", 90, "A", {"quiz": [10, 10, "2026-11-01"]}),
+            _snap("2026-11-22", 70, "C", {"quiz": [9, 10, "2026-11-01"], "exam": [5, 10, "2026-11-22"]}),
+        ]
+        log_rows = [{
+            "class": "Algebra", "title": "Exam", "first_seen": "2026-11-22",
+            "baseline": False, "earned": 5, "possible": 10,
+        }]
+        move = progress.build_student(student, snaps, log_rows, TODAY)["classes"][0]["recent"][0]
+        self.assertEqual(move["impacts"], [])
+        self.assertIn("estimate", move["missing"])
+        self.assertIn("posted change", move["missing"])
+        self.assertNotIn("day before was not saved", move["missing"])
+        self.assertNotIn("were not saved", move["missing"])
+
+    def test_unchanged_scores_do_not_claim_the_day_was_missing(self):
+        insight = {"layout": "percent_of_grade", "categories": [{"name": "Tests", "weight_pct": 100}]}
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra", "counted_insight": insight}],
+            "assignments_by_class": [{
+                "class_name": "Algebra", "period": 1,
+                "assignments": [{
+                    "description": "Quiz", "category": "Tests", "points_earned": 10,
+                    "points_possible": 10, "score_raw": "10 / 10", "due_date": "11/01/2026",
+                }],
+            }],
+        }
+        same = {"quiz": [10, 10, "2026-11-01"]}
+        snaps = [_snap("2026-11-21", 95, "A", same), _snap("2026-11-22", 80, "B", same)]
+        log_rows = [{
+            "class": "Algebra", "title": "Quiz", "first_seen": "2026-11-22",
+            "baseline": False, "earned": 10, "possible": 10,
+        }]
+        move = progress.build_student(student, snaps, log_rows, TODAY)["classes"][0]["recent"][0]
+        self.assertEqual(move["impacts"], [])
+        self.assertIn("same as the day before", move["missing"])
+        self.assertNotIn("were not saved", move["missing"])
+        self.assertNotIn("day before was not saved", move["missing"])
+
+    def test_a_missing_calendar_day_says_the_day_before_was_not_saved(self):
+        student = {
+            "name": "Kid", "sn": "s1",
+            "classes": [{"course_name": "Algebra"}],
+            "assignments_by_class": [],
+        }
+        snaps = [_snap("2026-11-20", 95, "A"), _snap("2026-11-22", 80, "B")]
+        move = progress.build_student(student, snaps, [], TODAY)["classes"][0]["recent"][0]
+        self.assertIn("day before was not saved", move["missing"])
 
     def test_summary_names_a_multi_week_decline_without_calling_it_a_risk(self):
         snaps = []

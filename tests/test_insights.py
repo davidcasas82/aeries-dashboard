@@ -949,14 +949,99 @@ class ScoreChangeTests(unittest.TestCase):
     def test_no_item_list_no_changes(self):
         self.assertEqual(scraper.score_changes({"pct": 90.0}, LAB_ROWS, "2026-10-14"), ([], {}))
 
-    def test_score_map_lives_on_the_newest_three_days(self):
+    def test_score_maps_stay_on_every_day(self):
         history = {"students": {}}
         for day in ("2026-10-15", "2026-10-17", "2026-10-18", "2026-10-19"):
             snap = {"date": day, "classes": {"Lab": {"pct": 90.0, "items": [], "scores": {"a": [1, 1]}}}}
             scraper.upsert_student_snapshot(history, "1", "", snap)
         rows = [s["classes"]["Lab"] for s in history["students"]["1"]["snapshots"]]
-        self.assertEqual(["scores" in r for r in rows], [False, True, True, True])
+        self.assertEqual(["scores" in r for r in rows], [True, True, True, True])
         self.assertTrue(all("items" in r for r in rows))
+
+    def test_a_score_map_outlives_the_14_day_item_list(self):
+        history = {"students": {}}
+        old = {
+            "date": "2026-09-01",
+            "classes": {"Lab": {
+                "pct": 90.0,
+                "items": [{"title": "Old", "due": "2026-08-01", "state": "marked"}],
+                "scores": {"old": [1, 1, "2026-08-01"]},
+            }},
+        }
+        new = {
+            "date": "2026-09-20",
+            "classes": {"Lab": {
+                "pct": 91.0,
+                "items": [{"title": "New", "due": "2026-09-20", "state": "marked"}],
+                "scores": {"new": [2, 2, "2026-09-20"]},
+            }},
+        }
+        scraper.upsert_student_snapshot(history, "1", "", old)
+        scraper.upsert_student_snapshot(history, "1", "", new)
+        rows = {snap["date"]: snap["classes"]["Lab"] for snap in history["students"]["1"]["snapshots"]}
+        self.assertNotIn("items", rows["2026-09-01"])
+        self.assertEqual(rows["2026-09-01"]["scores"], {"old": [1, 1, "2026-08-01"]})
+        self.assertIn("items", rows["2026-09-20"])
+        self.assertIn("scores", rows["2026-09-20"])
+
+    def test_a_retitle_pairs_by_assignment_number(self):
+        prior = {"scores": {"oldname": [8, 10, "2026-12-01", "4"]}}
+        kept = {
+            "description": "New Name",
+            "number": "4",
+            "category": "Tests",
+            "points_earned": 8,
+            "points_possible": 10,
+            "due_date": "12/01/2026",
+            "score_raw": "8 / 10",
+        }
+        self.assertEqual(scraper.score_changes(prior, [kept], "2026-12-01"), ([], {}))
+        changed = dict(kept, points_earned=6, score_raw="6 / 10")
+        new_keys, prior_scores = scraper.score_changes(prior, [changed], "2026-12-01")
+        self.assertEqual(new_keys, [])
+        self.assertEqual(prior_scores, {"newname": (8, 10)})
+
+    def test_a_retitle_without_a_number_pairs_by_category_due_and_points(self):
+        prior = {"scores": {"oldname": [8, 10, "2026-12-04", "", "Tests"]}}
+        row = {
+            "description": "New Name",
+            "category": "Tests",
+            "points_earned": 7,
+            "points_possible": 10,
+            "due_date": "12/04/2026",
+            "score_raw": "7 / 10",
+        }
+        new_keys, prior_scores = scraper.score_changes(prior, [row], "2026-12-04")
+        self.assertEqual(new_keys, [])
+        self.assertEqual(prior_scores, {"newname": (8, 10)})
+
+    def test_an_empty_category_counts_as_zero_when_that_matches_the_posted_grade(self):
+        # Five equal weights. The last bucket is empty until Checkpoint scores 5/10.
+        # Counting that empty bucket as 0% is what the posted percents do.
+        totals = {
+            "parse_ok": True,
+            "layout": "percent_of_grade",
+            "categories": [cat(name, 20.0, 0, 0, None) for name in
+                           ("Warmup", "Fitness", "Skills", "Checkpoint", "Participation")],
+        }
+        rows = [
+            row("Warmup", "Warmup", 10.0, 10.0, "11/01/2026"),
+            row("Fitness", "Fitness", 29.0, 30.0, "11/02/2026"),
+            row("Skills", "Skills", 10.0, 10.0, "11/03/2026"),
+            row("Checkpoint", "Checkpoint", 5.0, 10.0, "10/02/2026"),
+            row("Participation", "Participation", 263.0, 300.0, "11/04/2026"),
+        ]
+        counted = scraper.build_counted_insight(totals, rows)
+        model = insights.build_class_model("Activity", counted, rows)
+        self.assertEqual(insights.grade(model), 86.87)
+        empty = insights.without(model, ["checkpoint"])
+        self.assertEqual(insights.grade(empty), 96.08)
+        self.assertEqual(insights.grade(empty, empty_as_zero=True), 76.87)
+        fact = insights.explain_move(model, "Activity", 76.87, 86.87, "2026-11-21", ["checkpoint"], {})
+        self.assertEqual(fact["delta"], 10.0)
+        self.assertEqual(fact["explained"], 10.0)
+        self.assertEqual(fact["coverage"], 1.0)
+        self.assertEqual([(c["title"], c["points"]) for c in fact["causes"]], [("Checkpoint", 10.0)])
 
     def test_a_daytime_scrape_keeps_the_evening_score_map(self):
         history = {"students": {}}
