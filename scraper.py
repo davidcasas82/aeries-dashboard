@@ -91,7 +91,6 @@ OUTPUT_FILE = Path(__file__).parent / "grades_data.json"
 HISTORY_FILE = Path(__file__).parent / "grade_history.json"
 FAMILY_DATA_URL = os.getenv("FAMILY_DATA_URL", "").rstrip("/")
 FAMILY_PIN = os.getenv("FAMILY_PIN", "")
-HISTORY_MAX_DAYS = 120
 HISTORY_MISSING_NAMES_CAP = 8
 HISTORY_ITEM_DAYS = 14
 HISTORY_ITEM_CAP = 12
@@ -2652,22 +2651,82 @@ def family_request(method, path, token, payload=None):
     return response.json()
 
 
+class _GradeHistory(dict):
+    """History dict that remembers whether this run has a complete copy.
+
+    `complete` is false only when there is no local grade_history.json and the
+    history GET failed. It is an attribute, so it is never written to the file
+    or the upload.
+    """
+
+    def __init__(self, mapping=None, *, complete):
+        super().__init__(mapping or {})
+        self.complete = complete
+
+
+def history_upload_rows(history, today=None):
+    """Today's snapshot per student, plus any row this run just stripped.
+
+    Assignment lists live on the last 14 days. A row that just aged past that
+    is uploaded once, already stripped, so the stored copy drops the list too.
+    Rows that were already stripped are not sent again. Returns None when
+    there is nothing to add. Callers then omit history. An empty history
+    object is not sent.
+    """
+    if not isinstance(history, dict):
+        return None
+    day = today or pacific_today()
+    today_iso = day.isoformat() if hasattr(day, "isoformat") else str(day)
+    just_stripped = history.get("_just_stripped") or {}
+    students_out = {}
+    for sn, entry in (history.get("students") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        wanted = {today_iso}
+        wanted.update(just_stripped.get(str(sn)) or [])
+        by_date = {}
+        for snap in entry.get("snapshots") or []:
+            if isinstance(snap, dict) and snap.get("date") in wanted:
+                by_date[snap["date"]] = snap
+        if not by_date:
+            continue
+        students_out[str(sn)] = {
+            "name": entry.get("name", ""),
+            "snapshots": [by_date[day_key] for day_key in sorted(by_date)],
+        }
+    if not students_out:
+        return None
+    return {"students": students_out}
+
+
 def publish_family_data(latest=None, history=None):
+    """POST latest, and today's history rows when this run has a complete history.
+
+    A failed history GET with no local copy leaves history out of the body.
+    Older days are not re-sent, except a row this run just stripped past 14 days.
+    """
     if not family_data_configured():
         return
     if latest is None and OUTPUT_FILE.exists():
         latest = json.loads(OUTPUT_FILE.read_text())
-    if history is None and HISTORY_FILE.exists():
-        history = json.loads(HISTORY_FILE.read_text())
+    upload_history = None
+    # None means "no history object was passed"; the local file is the copy.
+    # An incomplete object means the GET failed, so do not fall back to a file
+    # and do not upload the partial rows scraped into that object.
+    if history is None or getattr(history, "complete", True):
+        if history is None and HISTORY_FILE.exists():
+            history = json.loads(HISTORY_FILE.read_text())
+        if isinstance(history, dict):
+            upload_history = history_upload_rows(history)
     if latest is None:
         print("family-data: skip publish (no latest payload)")
         return
     token = family_unlock()
     body = {"latest": latest}
-    if history is not None:
-        body["history"] = history
+    if upload_history is not None:
+        body["history"] = upload_history
     family_request("POST", "/v1/grades", token, body)
-    print("family-data: published latest" + (" and history" if history is not None else ""))
+    print("family-data: published latest" + (" and today's history" if upload_history is not None else ""))
 
 
 # family-data rejects `latest` above MAX_LATEST (900k chars) with a 413. Aim a
@@ -2850,10 +2909,15 @@ def fit_payload_for_family_data(data, today=None):
 def persist_grades(data, history=None):
     if history is not None:
         fit_history_snapshots(history)
-        save_grade_history(history)
-    # The local file stays complete so a failed next scrape can fall back to it.
-    # family-data gets the slim copy. Scored-log and progress run after this and
-    # still see the full in-memory students.
+        # Keep the full local file, including days that are not uploaded.
+        # A failed fetch must not replace that file with today's rows only.
+        if getattr(history, "complete", True):
+            save_grade_history(history)
+        else:
+            print("family-data: history unavailable; skipping the history upload")
+    # The local grades file stays complete so a failed next scrape can fall back to it.
+    # family-data gets the slim latest copy. Scored-log and progress run after this and
+    # still see the full in-memory students and, when history loaded, every local day.
     published = family_publish_payload(data)
     OUTPUT_FILE.write_text(json.dumps(data, indent=2))
     try:
@@ -2870,6 +2934,13 @@ def publish_existing():
 
 
 def load_grade_history():
+    """Local grade_history.json, else the Worker.
+
+    A local file with students is the copy this run keeps. With no local
+    students, a successful GET is a complete history (empty when the Worker
+    has no days yet). A failed GET leaves the history incomplete: callers
+    must not upload it or save it over the local file.
+    """
     data = {"students": {}}
     if HISTORY_FILE.exists():
         try:
@@ -2879,24 +2950,27 @@ def load_grade_history():
                 data = loaded
         except (json.JSONDecodeError, OSError):
             data = {"students": {}}
-    if data.get("students"):
-        return data
-    if not family_data_configured():
-        return data
+    if data.get("students") or not family_data_configured():
+        return _GradeHistory(data, complete=True)
     try:
         token = family_unlock()
         remote = family_request("GET", "/v1/grades/history", token)
-        remote_hist = remote.get("history") or {"students": {}}
+        remote_hist = remote.get("history") if isinstance(remote, dict) else None
+        if not isinstance(remote_hist, dict):
+            remote_hist = {"students": {}}
+        remote_hist.setdefault("students", {})
         if remote_hist.get("students"):
             print("family-data: loaded history from Worker")
-            return remote_hist
+        return _GradeHistory(remote_hist, complete=True)
     except Exception as exc:
         print(f"family-data: history fetch skipped ({exc})")
-    return data
+    return _GradeHistory(data, complete=False)
 
 
 def save_grade_history(history):
-    HISTORY_FILE.write_text(json.dumps(history, indent=2))
+    # _just_stripped is this run's upload note. It is not part of the file.
+    payload = {key: value for key, value in history.items() if key != "_just_stripped"}
+    HISTORY_FILE.write_text(json.dumps(payload, indent=2))
 
 
 # ── Scored-items log (the first scrape that saw each score) ──────────────────
@@ -3556,12 +3630,17 @@ def latest_since_yesterday(history, student_sn):
 
 
 def _strip_stale_snapshot_items(snaps):
-    """Assignment lists live on the last 14 days. Score maps stay on every day."""
+    """Assignment lists live on the last 14 days. Score maps stay on every day.
+
+    Returns the dates that lost a list on this call. Those rows are uploaded
+    once so the stored copy drops the list too.
+    """
     if not snaps:
-        return snaps
+        return []
     newest = _parse_iso_date(snaps[-1].get("date"))
     if not newest:
-        return snaps
+        return []
+    stripped = []
     for snap in snaps:
         day = _parse_iso_date(snap.get("date"))
         if not day:
@@ -3569,10 +3648,16 @@ def _strip_stale_snapshot_items(snaps):
         age = (newest - day).days
         if age <= HISTORY_ITEM_DAYS:
             continue
+        removed = False
         for class_row in (snap.get("classes") or {}).values():
-            if isinstance(class_row, dict):
-                class_row.pop("items", None)
-    return snaps
+            if not isinstance(class_row, dict):
+                continue
+            items = class_row.pop("items", None)
+            if items:
+                removed = True
+        if removed and snap.get("date"):
+            stripped.append(snap.get("date"))
+    return stripped
 
 
 def build_student_snapshot(student_data, class_analytics_list, captured_at=None, include_items=False, prior_items=None):
@@ -3628,7 +3713,7 @@ def build_student_snapshot(student_data, class_analytics_list, captured_at=None,
 
 
 def upsert_student_snapshot(history, student_sn, student_name, snapshot, replace_items=True):
-    """One snapshot per student per calendar day; trim old days.
+    """One snapshot per student per calendar day. Every day is kept.
 
     Morning and afternoon scrapes update percents but keep the evening item list
     and the Since yesterday sentence. The evening scrape replaces both.
@@ -3662,10 +3747,14 @@ def upsert_student_snapshot(history, student_sn, student_name, snapshot, replace
     snaps = [snap for snap in snaps if snap.get("date") != date_str]
     snaps.append(snapshot)
     snaps.sort(key=lambda snap: snap.get("date") or "")
-    if len(snaps) > HISTORY_MAX_DAYS:
-        snaps = snaps[-HISTORY_MAX_DAYS:]
-    _strip_stale_snapshot_items(snaps)
+    stripped_dates = _strip_stale_snapshot_items(snaps)
     entry["snapshots"] = snaps
+    if stripped_dates:
+        noted = history.setdefault("_just_stripped", {})
+        days = noted.setdefault(str(student_sn), [])
+        for day in stripped_dates:
+            if day not in days:
+                days.append(day)
     return history
 
 
@@ -5263,11 +5352,17 @@ def scrape_all():
     except Exception as exc:
         print(f"::warning::scored-log not saved this run ({exc})")
     try:
-        publish_progress(data.get("students") or [], history, pacific_today())
+        if getattr(history, "complete", True):
+            publish_progress(data.get("students") or [], history, pacific_today())
+        else:
+            print("progress not saved: history incomplete")
     except Exception as exc:
         print(f"::warning::progress not saved this run ({exc})")
     print(f"\nData written to {OUTPUT_FILE}")
-    print(f"History written to {HISTORY_FILE}")
+    if getattr(history, "complete", True):
+        print(f"History written to {HISTORY_FILE}")
+    else:
+        print("History was not written; no complete copy was available")
     print(f"Last updated: {data['last_updated']}")
     print(f"Summer break: {data['summer_break']}")
     if STUDENTS and failed == len(STUDENTS):
@@ -5504,7 +5599,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--publish-only",
         action="store_true",
-        help="POST existing grades_data.json and grade_history.json to family-data",
+        help="POST existing grades_data.json and today's history rows to family-data",
     )
     args = parser.parse_args()
 
