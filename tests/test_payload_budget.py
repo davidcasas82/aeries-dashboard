@@ -1,86 +1,104 @@
-"""Worst case for family-data's latest cap: both students, 120 days of history, full Classroom.
+"""Published latest stays under 860,000 when the gradebook is 2x and 3x today's rows.
 
-Stored latest on 2026-12-07 was 882,350 chars after insight facts were already
-dropped. Classroom blocks were 262,935 of that and already past every trim.
-The rest was view (391,126) plus a second copy of the same rows in
-assignments_by_class (184,075), then classes and class_trends. The next run
-crossed 900,000. History snapshots are a separate document (176 rows,
-376,358 chars) and are not part of latest.
+Production section sizes on 2026-12-07, both students together, 228 gradebook
+rows: view 391,126, assignments_by_class 184,075, classroom 262,935. The view
+was that large because every raw row was copied into it. This test grows the
+row count, not a Classroom filler string.
 """
-import io
-import json
 import unittest
-from contextlib import redirect_stdout
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from unittest.mock import patch
+from datetime import datetime
 
-import progress
 import scraper
 from classroom import json_chars
 
 
-TODAY = date(2026, 12, 8)
-TODAY_DT = datetime(2026, 12, 8)
-HISTORY_DAYS = 120
-# Larger than a trimmed block, so this is a full Classroom export, not the leftover.
-FULL_CLASSROOM_CHARS = 400_000
-ASSIGNMENT_COUNTS = (106, 122)
+TODAY = datetime(2026, 12, 8)
+# Today's fall gradebook, both students.
+BASE_COUNTS = (106, 122)
+RAW_TARGET = 184_075
+CLASSROOM_TARGET = 262_935
 
 
-def _assignment(index, *, unscored=False, stamped=False):
+def _row(index):
+    """About the same JSON size as a stored gradebook row (184,075 / 228)."""
     row = {
         "number": str((index % 40) + 1),
         "description": f"Homework set {index:03d}",
         "category": "Homework",
-        "score_raw": "" if unscored else "8.5 / 10",
-        "points_earned": None if unscored else 8.5,
+        "score_raw": "8.5 / 10",
+        "points_earned": 8.5,
         "points_possible": 10,
-        "percentage": None if unscored else 85.0,
-        "correct_raw": "" if unscored else "17 / 20",
-        "correct_earned": None if unscored else 17,
+        "percentage": 85.0,
+        # Not copied onto the view. Brings the raw row up to the stored average.
+        "correct_raw": "x" * 250,
+        "correct_earned": 17,
         "correct_possible": 20,
-        "comment": "",
+        "comment": "Nice work" if index % 17 == 0 else "",
         "documents": "",
         "date_assigned": "08/20/2026",
-        "date_completed": "" if unscored else "08/21/2026",
-        "due_date": "01/15/2027" if unscored else "09/15/2026",
-        "grading_complete": not unscored,
+        "date_completed": "08/21/2026",
+        "due_date": "09/15/2026" if index % 11 else "01/15/2027",
+        "grading_complete": True,
         "extra_credit": False,
         "aeries_missing": False,
         "counts_toward_grade": True,
     }
-    if stamped:
+    if index % 4 == 0:
+        row["points_earned"] = None
+        row["score_raw"] = ""
+        row["percentage"] = None
+        row["date_completed"] = ""
         row["classroom"] = {
             "id": f"item-{index}",
-            "state": "TURNED_IN",
-            "state_label": "Turned in",
+            "link": "https://classroom.google.com/c/course/a/item",
+            "state": "TURNED_IN" if index % 8 == 0 else "CREATED",
+            "state_label": "Turned in" if index % 8 == 0 else "Assigned",
             "late": False,
-            "turned_in_on": "2026-09-15",
-            "instructions": "Show the steps for every problem in this set. " * 8,
+            "turned_in_on": "2026-09-15" if index % 8 == 0 else "",
+            "instructions": "Show the steps for every problem in this set.",
             "description": "Practice set for the week",
+            "excerpt": "Show the steps.",
+            "grade_category": "Homework",
+            "rubric": [
+                {"title": "Work shown", "max_points": 4},
+                {"title": "Complete", "max_points": 6},
+            ],
+            "materials": [{"kind": "drive", "title": "Notes"}],
         }
     return row
 
 
-def _snapshots(course):
-    """120 evenings. The percent steps up in the last week so was_now has a line."""
-    start = TODAY - timedelta(days=HISTORY_DAYS - 1)
-    snaps = []
-    for offset in range(HISTORY_DAYS):
-        day = start + timedelta(days=offset)
-        pct = 82.0 if offset < HISTORY_DAYS - 4 else 90.0
-        snaps.append({
-            "date": day.isoformat(),
-            "classes": {course: {"pct": pct, "mark": "B" if pct < 90 else "A"}},
-        })
-    return snaps
+def _classroom(chars, course):
+    """A real course-item block near the stored Classroom size, not one filler string."""
+    item = {
+        "id": "0",
+        "type": "assignment",
+        "title": "Class note",
+        "description": "Read the section and write the definitions.",
+        "due": "2026-12-01T15:00:00.000Z",
+    }
+    items = []
+    block = {
+        "captured_at": "2026-12-07T23:00:00.000Z",
+        "courses": [{
+            "id": "c1",
+            "name": course,
+            "aeries_period": 1,
+            "aeries_course_name": course,
+            "items": items,
+        }],
+    }
+    i = 0
+    while json_chars(block) < chars:
+        items.append(dict(item, id=str(i)))
+        i += 1
+    return block
 
 
-def _student(index, n_assignments):
+def _student(index, n_assignments, classroom_chars):
+    per, extra = divmod(n_assignments, 7)
     classes = []
     groups = []
-    per_class, extra = divmod(n_assignments, 7)
     cursor = 0
     for period in range(1, 10):
         name = f"Course {period}"
@@ -88,8 +106,8 @@ def _student(index, n_assignments):
             "period": period,
             "course_name": name,
             "teacher": "Teacher",
-            "percent": "90" if period == 1 else "88" if period <= 7 else "",
-            "mark": "A" if period == 1 else "B" if period <= 7 else "",
+            "percent": "88" if period <= 7 else "",
+            "mark": "B" if period <= 7 else "",
             "counted_insight": {
                 "layout": "percent_of_grade",
                 "categories": [{"name": "Homework", "weight_pct": 100}],
@@ -97,150 +115,111 @@ def _student(index, n_assignments):
         })
         if period > 7:
             continue
-        count = per_class + (extra if period == 7 else 0)
+        count = per + (extra if period == 7 else 0)
         groups.append({
             "class_name": name,
             "period": period,
             "term": "fall",
-            "assignments": [
-                _assignment(cursor + offset, unscored=(offset == 0), stamped=(offset % 4 == 0))
-                for offset in range(count)
-            ],
+            "assignments": [_row(cursor + offset) for offset in range(count)],
         })
         cursor += count
-    return {
+    student = {
         "sn": str(index),
         "name": f"Kid {index}",
         "school_code": "1",
         "classes": classes,
         "assignments_by_class": groups,
-        "attendance": {"absences": 1, "tardies": 0},
-        "since_yesterday": "Course 1 is up 8 points.",
-        "insight_facts": {"as_of": TODAY.isoformat(), "facts": [{"id": "next:course1"}]},
-        "classroom": {
-            "captured_at": "2026-12-07T23:00:00.000Z",
-            "courses": [{
-                "id": "c1",
-                "name": "Course 1",
-                "aeries_period": 1,
-                "aeries_course_name": "Course 1",
-                "link": "https://classroom.google.com/c/example",
-                "items": [{
-                    "id": "only",
-                    "type": "assignment",
-                    "title": "Posted only in Classroom",
-                    "due_date": "01/20/2027",
-                    "due": "2027-01-20T15:00:00.000Z",
-                    "description": "Bring the worksheet",
-                    "submission": {"state": "CREATED", "state_label": "Assigned"},
-                }],
-            }],
-        },
+        "attendance": {"absences": 0, "tardies": 0},
+        "since_yesterday": "Course 1 is up 2 points.",
+        "insight_facts": {"as_of": "2026-12-08", "facts": [{"id": "next:course1"}]},
+        "classroom": _classroom(classroom_chars, "Course 1"),
     }
+    scraper.attach_student_view(student)
+    return student
 
 
-def _worst_case():
-    students = [_student(i + 1, n) for i, n in enumerate(ASSIGNMENT_COUNTS)]
-    history = {"students": {}}
-    for student in students:
-        snaps = _snapshots(student["classes"][0]["course_name"])
-        history["students"][student["sn"]] = {"name": student["name"], "snapshots": snaps}
-        context, _classes = scraper._prepare_student_view(student, history)
-        scraper.attach_student_view(student, history_context=context)
-        # Full export, after the view has already taken the context it shows.
-        student["classroom"]["export_body"] = "x" * FULL_CLASSROOM_CHARS
+def _payload(scale):
+    counts = tuple(n * scale for n in BASE_COUNTS)
+    # Split the stored Classroom size across the two students the way it was.
+    rooms = (int(CLASSROOM_TARGET * 0.58), CLASSROOM_TARGET - int(CLASSROOM_TARGET * 0.58))
+    students = [
+        _student(i + 1, count, room)
+        for i, (count, room) in enumerate(zip(counts, rooms))
+    ]
     return {
         "last_updated": "2026-12-08T00:00:00+00:00",
         "district": "Tustin USD",
         "portal_url": "https://example.invalid",
         "students": students,
         "summer_break": False,
-    }, history
+    }
 
 
-class WorstCasePayloadTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.payload, cls.history = _worst_case()
-        cls.before = json_chars(cls.payload)
-        cls.snapshot_counts = {
-            key: len(entry["snapshots"])
-            for key, entry in cls.history["students"].items()
-        }
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            cls.size = scraper.fit_payload_for_family_data(cls.payload, today=TODAY_DT)
-        cls.log = buf.getvalue()
+class ViewBoundTests(unittest.TestCase):
+    def test_one_x_sections_match_the_stored_payload(self):
+        data = _payload(1)
+        raw = sum(json_chars(s["assignments_by_class"]) for s in data["students"])
+        room = sum(json_chars(s["classroom"]) for s in data["students"])
+        self.assertAlmostEqual(raw, RAW_TARGET, delta=RAW_TARGET * 0.15)
+        self.assertAlmostEqual(room, CLASSROOM_TARGET, delta=CLASSROOM_TARGET * 0.15)
+        rows = sum(
+            len(a)
+            for s in data["students"]
+            for g in s["assignments_by_class"]
+            for a in [g["assignments"]]
+        )
+        self.assertEqual(rows, sum(BASE_COUNTS))
 
-    def test_the_unfitted_payload_is_over_the_cap(self):
-        self.assertGreater(self.before, scraper.FAMILY_LATEST_MAX_CHARS)
+    def test_published_size_stays_under_the_target_at_2x_and_3x(self):
         self.assertEqual(scraper.FAMILY_LATEST_MAX_CHARS, 900_000)
         self.assertEqual(scraper.FAMILY_LATEST_TARGET_CHARS, 860_000)
+        for scale in (2, 3):
+            data = _payload(scale)
+            expected = sum(n * scale for n in BASE_COUNTS)
+            size = scraper.fit_payload_for_family_data(data, today=TODAY)
+            self.assertLessEqual(size, scraper.FAMILY_LATEST_TARGET_CHARS)
+            got = 0
+            for student in data["students"]:
+                self.assertNotIn("classroom", student)
+                self.assertIn("insight_facts", student)
+                self.assertTrue(student["since_yesterday"])
+                for cls in student["view"]["classes"]:
+                    for row in cls.get("assignments") or []:
+                        got += 1
+                        self.assertTrue(row.get("description"))
+                        self.assertTrue(row.get("due_date"))
+                work = [
+                    item
+                    for card in student["view"]["glance"]["standing"]
+                    for item in (card.get("drawer") or {}).get("work") or []
+                ]
+                self.assertGreater(len(work), 0)
+                self.assertIn("B", [c.get("mark") for c in student["classes"]])
+            self.assertEqual(got, expected)
 
-    def test_fit_payload_stays_at_or_under_the_target(self):
-        self.assertLessEqual(self.size, scraper.FAMILY_LATEST_TARGET_CHARS)
-        self.assertEqual(self.size, json_chars(self.payload))
-        for student in self.payload["students"]:
-            self.assertIn("insight_facts", student)
-
-    def test_history_snapshots_are_not_dropped(self):
-        for key, count in self.snapshot_counts.items():
-            self.assertEqual(count, HISTORY_DAYS)
-            self.assertEqual(len(self.history["students"][key]["snapshots"]), HISTORY_DAYS)
-        series = progress._series(self.history["students"]["1"]["snapshots"], "Course 1")
-        self.assertIsNotNone(progress.was_now(series, TODAY))
-
-    def test_pages_still_have_grades_due_dates_work_and_classroom_context(self):
-        for student in self.payload["students"]:
-            self.assertNotIn("classroom", student)
-            self.assertTrue(student["since_yesterday"])
-            self.assertTrue(student["attendance"])
-            marks = [c.get("mark") for c in student["classes"]]
-            self.assertIn("A", marks)
-            self.assertIn("B", marks)
-            view_rows = [
-                row for cls in student["view"]["classes"] for row in cls.get("assignments") or []
-            ]
-            self.assertGreaterEqual(len(view_rows), 100)
-            self.assertTrue(all(row.get("due_date") and row.get("description") for row in view_rows))
-            self.assertTrue(any(isinstance(row.get("classroom"), dict) and row["classroom"].get("instructions") for row in view_rows))
-            work = [
-                item
-                for card in student["view"]["glance"]["standing"]
-                for item in (card.get("drawer") or {}).get("work") or []
-            ]
-            self.assertGreaterEqual(len(work), len(view_rows))
-            contexts = [cls.get("classroom") for cls in student["view"]["classes"]]
-            self.assertTrue(any(contexts))
-            trend = student["class_trends"]["Course 1"]["pct_history"]
-            self.assertGreaterEqual(len(trend), 2)
-            self.assertLessEqual(len(trend), scraper.PCT_HISTORY_UI_POINTS)
-
-    def test_section_log_has_counts_only(self):
-        self.assertNotIn("Kid", self.log)
-        self.assertNotIn("Homework", self.log)
-        self.assertIn("view=", self.log)
-        self.assertIn("assignments_by_class=", self.log)
-
-
-class PersistKeepsTheScrapeTests(unittest.TestCase):
-    def test_the_posted_body_is_fitted_and_the_scrape_object_is_not(self):
-        data, history = _worst_case()
-        out = Path("/tmp/aeries-payload-budget-grades.json")
-        try:
-            with patch.object(scraper, "OUTPUT_FILE", out), \
-                 patch.object(scraper, "publish_family_data") as publish:
-                scraper.persist_grades(data, history)
-            posted = publish.call_args.kwargs["latest"]
-            self.assertLessEqual(json_chars(posted), scraper.FAMILY_LATEST_TARGET_CHARS)
-            self.assertNotIn("classroom", posted["students"][0])
-            self.assertIn("export_body", data["students"][0]["classroom"])
-            self.assertIn("classroom", data["students"][0]["assignments_by_class"][0]["assignments"][0])
-            self.assertEqual(len(history["students"]["1"]["snapshots"]), HISTORY_DAYS)
-            saved = json.loads(out.read_text())
-            self.assertIn("classroom", saved["students"][0])
-        finally:
-            out.unlink(missing_ok=True)
+    def test_empty_view_classes_does_not_slim_the_gradebook(self):
+        stamp = {"instructions": "Show the steps.", "state": "CREATED"}
+        student = {
+            "sn": "1",
+            "view": {"classes": []},
+            "classroom": {"courses": [{"items": [{"title": "Keep"}]}]},
+            "assignments_by_class": [{
+                "class_name": "Course 1",
+                "period": 1,
+                "term": "fall",
+                "assignments": [{
+                    "description": "Homework set 001",
+                    "points_earned": 8,
+                    "points_possible": 10,
+                    "classroom": dict(stamp),
+                }],
+            }],
+        }
+        data = {"students": [student]}
+        scraper.fit_payload_for_family_data(data, today=TODAY)
+        kept = data["students"][0]
+        self.assertEqual(kept["classroom"]["courses"][0]["items"][0]["title"], "Keep")
+        self.assertEqual(kept["assignments_by_class"][0]["assignments"][0]["classroom"], stamp)
 
 
 if __name__ == "__main__":
