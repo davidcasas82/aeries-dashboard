@@ -1,4 +1,5 @@
 import argparse
+import copy
 import json
 import os
 import re
@@ -2674,10 +2675,144 @@ FAMILY_LATEST_MAX_CHARS = 900_000
 FAMILY_LATEST_TARGET_CHARS = 860_000
 
 
+# Fields the grade-notes runner reads off a gradebook row (upcoming work). The
+# dashboard does not read these once `view` is present; it reads the view.
+_PUBLISHED_ASSIGNMENT_FIELDS = (
+    "number",
+    "description",
+    "category",
+    "score_raw",
+    "points_earned",
+    "points_possible",
+    "percentage",
+    "due_date",
+    "date_assigned",
+    "date_completed",
+    "grading_complete",
+    "extra_credit",
+    "aeries_missing",
+    "comment",
+)
+
+
+def _compact_assignment(assignment):
+    """Gradebook row without the Classroom stamp. Scores stay, including an explicit null."""
+    compact = {}
+    for key in _PUBLISHED_ASSIGNMENT_FIELDS:
+        if key not in assignment:
+            continue
+        value = assignment[key]
+        if key in ("points_earned", "points_possible", "percentage"):
+            compact[key] = value
+            continue
+        if value in ("", None, False):
+            continue
+        compact[key] = value
+    return compact
+
+
+def _compact_gradebook(student):
+    groups = []
+    for group in student.get("assignments_by_class") or []:
+        if not isinstance(group, dict):
+            continue
+        groups.append({
+            "class_name": group.get("class_name") or "",
+            "period": group.get("period"),
+            "term": group.get("term"),
+            "assignments": [
+                _compact_assignment(row)
+                for row in group.get("assignments") or []
+                if isinstance(row, dict)
+            ],
+        })
+    return groups
+
+
+def _view_is_publishable(student):
+    """True when the dashboard view already carries this student's classes."""
+    view = student.get("view")
+    return isinstance(view, dict) and isinstance(view.get("classes"), list)
+
+
+def _log_payload_sections(data, label):
+    """Char counts by section. Counts only — never names, numbers, or scores."""
+    students = [s for s in (data or {}).get("students") or [] if isinstance(s, dict)]
+    keys = (
+        "classroom",
+        "assignments_by_class",
+        "view",
+        "classes",
+        "class_trends",
+        "insight_facts",
+        "attendance",
+    )
+    totals = dict.fromkeys(keys, 0)
+    for student in students:
+        for key in keys:
+            value = student.get(key)
+            if value is not None:
+                totals[key] += classroom.json_chars(value)
+    parts = " ".join(f"{key}={totals[key]}" for key in keys)
+    print(
+        f"  Payload {label}: {classroom.json_chars(data)} chars, "
+        f"{len(students)} students, {parts}"
+    )
+
+
+def _drop_duplicate_gradebook_copy(data):
+    """Replace the second full gradebook and drop the raw Classroom block.
+
+    On the payload stored 2026-12-07 the fitter's Classroom trims were already
+    finished and insight facts were already gone, and `latest` was still
+    882,350 chars. The part those trims never touch:
+
+    - view: 391,126 chars. The page reads this (grades, due dates, every
+      assignment, Classroom context, glance work).
+    - assignments_by_class: 184,075 chars. The same rows again, including the
+      Classroom stamp.
+    - classes and class_trends: about 42,000 chars.
+
+    That is the ~630 KB outside the Classroom blocks. `view` is the large
+    field, and it grows because every new gradebook row is copied into it.
+    The raw gradebook is a second copy of those same rows. Keep the view.
+    Replace the raw copy with the score, due-date, and category fields the
+    grade-notes runner matches on. Drop the raw Classroom block once the view
+    has been built from it. Do not touch history snapshots.
+    """
+    replaced = 0
+    for student in data.get("students") or []:
+        if not isinstance(student, dict) or not _view_is_publishable(student):
+            continue
+        student.pop("classroom", None)
+        student["assignments_by_class"] = _compact_gradebook(student)
+        replaced += 1
+    return replaced
+
+
+def family_publish_payload(data, today=None):
+    """Deep copy, then fit. The scrape object stays complete for the scored log."""
+    published = copy.deepcopy(data)
+    fit_payload_for_family_data(published, today=today)
+    return published
+
+
 def fit_payload_for_family_data(data, today=None):
-    """Shrink Classroom blocks, step by step across students, until the payload fits."""
+    """Fit `latest` under family-data's cap without raising it.
+
+    Replaces the duplicate gradebook first (see `_drop_duplicate_gradebook_copy`),
+    then trims any Classroom block that is still on a student with no view.
+    """
+    _log_payload_sections(data, "scraped")
+    replaced = _drop_duplicate_gradebook_copy(data)
+    if replaced:
+        print(
+            f"  Payload: replaced the duplicate gradebook on {replaced} student(s); "
+            "the view still has every assignment"
+        )
     size = classroom.json_chars(data)
     if size <= FAMILY_LATEST_TARGET_CHARS:
+        _log_payload_sections(data, "published")
         return size
     today = today or pacific_today_dt()
     blocks = [s.get("classroom") for s in data.get("students") or [] if isinstance(s.get("classroom"), dict)]
@@ -2696,9 +2831,11 @@ def fit_payload_for_family_data(data, today=None):
             size = classroom.json_chars(data)
             print(f"::warning::Payload: dropped insight facts to fit; {size // 1000} KB")
     if size > FAMILY_LATEST_MAX_CHARS:
+        _log_payload_sections(data, "published")
         raise ScrapeError(
             f"latest payload is {size} chars after every Classroom trim; family-data caps it at {FAMILY_LATEST_MAX_CHARS}"
         )
+    _log_payload_sections(data, "published")
     return size
 
 
@@ -2706,10 +2843,13 @@ def persist_grades(data, history=None):
     if history is not None:
         fit_history_snapshots(history)
         save_grade_history(history)
-    fit_payload_for_family_data(data)
+    # The local file stays complete so a failed next scrape can fall back to it.
+    # family-data gets the slim copy. Scored-log and progress run after this and
+    # still see the full in-memory students.
+    published = family_publish_payload(data)
     OUTPUT_FILE.write_text(json.dumps(data, indent=2))
     try:
-        publish_family_data(latest=data, history=history)
+        publish_family_data(latest=published, history=history)
     except Exception as exc:
         raise ScrapeError(f"family-data publish failed: {exc}") from exc
 
