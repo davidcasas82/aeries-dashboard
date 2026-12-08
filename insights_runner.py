@@ -498,17 +498,33 @@ def class_inputs(student):
     """The per-class inputs the scrape gives the facts engine: name, counted_insight, assignments.
 
     Built from the latest payload the same way the scrape builds them (class_match), so an
-    upcoming item lands in the class and bucket its scores would.
+    upcoming item lands in the class and bucket its scores would. A published payload keeps
+    a compact gradebook for this. When that gradebook is absent, the view's assignment
+    lists are the same rows the page renders.
     """
     out = []
-    for meta in student.get("classes") or []:
-        name = (meta.get("course_name") or "").strip()
+    groups = student.get("assignments_by_class")
+    if groups:
+        for meta in student.get("classes") or []:
+            name = (meta.get("course_name") or "").strip()
+            if not name:
+                continue
+            out.append({
+                "name": name,
+                "counted_insight": meta.get("counted_insight"),
+                "assignments": assignments_for_class(student, meta),
+            })
+        return out
+    for row in ((student.get("view") or {}).get("classes") or []):
+        if not isinstance(row, dict):
+            continue
+        name = (row.get("course_name") or "").strip()
         if not name:
             continue
         out.append({
             "name": name,
-            "counted_insight": meta.get("counted_insight"),
-            "assignments": assignments_for_class(student, meta),
+            "counted_insight": row.get("counted_insight"),
+            "assignments": list(row.get("assignments") or []),
         })
     return out
 
