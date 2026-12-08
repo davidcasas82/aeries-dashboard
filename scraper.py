@@ -2665,29 +2665,34 @@ class _GradeHistory(dict):
 
 
 def history_upload_rows(history, today=None):
-    """Today's snapshot for each student, the only history a scrape POSTs.
+    """Today's snapshot per student, plus any row this run just stripped.
 
-    Returns None when there is no row for today. Callers omit the history
-    field in that case. An empty history object is not sent: the Worker would
-    treat it as the whole history.
+    Assignment lists live on the last 14 days. A row that just aged past that
+    is uploaded once, already stripped, so the stored copy drops the list too.
+    Rows that were already stripped are not sent again. Returns None when
+    there is nothing to add. Callers then omit history. An empty history
+    object is not sent.
     """
     if not isinstance(history, dict):
         return None
     day = today or pacific_today()
     today_iso = day.isoformat() if hasattr(day, "isoformat") else str(day)
+    just_stripped = history.get("_just_stripped") or {}
     students_out = {}
     for sn, entry in (history.get("students") or {}).items():
         if not isinstance(entry, dict):
             continue
-        today_snaps = [
-            snap for snap in (entry.get("snapshots") or [])
-            if isinstance(snap, dict) and snap.get("date") == today_iso
-        ]
-        if not today_snaps:
+        wanted = {today_iso}
+        wanted.update(just_stripped.get(str(sn)) or [])
+        by_date = {}
+        for snap in entry.get("snapshots") or []:
+            if isinstance(snap, dict) and snap.get("date") in wanted:
+                by_date[snap["date"]] = snap
+        if not by_date:
             continue
         students_out[str(sn)] = {
             "name": entry.get("name", ""),
-            "snapshots": [today_snaps[-1]],
+            "snapshots": [by_date[day_key] for day_key in sorted(by_date)],
         }
     if not students_out:
         return None
@@ -2698,7 +2703,7 @@ def publish_family_data(latest=None, history=None):
     """POST latest, and today's history rows when this run has a complete history.
 
     A failed history GET with no local copy leaves history out of the body.
-    Older days are not included in this POST.
+    Older days are not re-sent, except a row this run just stripped past 14 days.
     """
     if not family_data_configured():
         return
@@ -2963,7 +2968,9 @@ def load_grade_history():
 
 
 def save_grade_history(history):
-    HISTORY_FILE.write_text(json.dumps(history, indent=2))
+    # _just_stripped is this run's upload note. It is not part of the file.
+    payload = {key: value for key, value in history.items() if key != "_just_stripped"}
+    HISTORY_FILE.write_text(json.dumps(payload, indent=2))
 
 
 # ── Scored-items log (the first scrape that saw each score) ──────────────────
@@ -3623,12 +3630,17 @@ def latest_since_yesterday(history, student_sn):
 
 
 def _strip_stale_snapshot_items(snaps):
-    """Assignment lists live on the last 14 days. Score maps stay on every day."""
+    """Assignment lists live on the last 14 days. Score maps stay on every day.
+
+    Returns the dates that lost a list on this call. Those rows are uploaded
+    once so the stored copy drops the list too.
+    """
     if not snaps:
-        return snaps
+        return []
     newest = _parse_iso_date(snaps[-1].get("date"))
     if not newest:
-        return snaps
+        return []
+    stripped = []
     for snap in snaps:
         day = _parse_iso_date(snap.get("date"))
         if not day:
@@ -3636,10 +3648,16 @@ def _strip_stale_snapshot_items(snaps):
         age = (newest - day).days
         if age <= HISTORY_ITEM_DAYS:
             continue
+        removed = False
         for class_row in (snap.get("classes") or {}).values():
-            if isinstance(class_row, dict):
-                class_row.pop("items", None)
-    return snaps
+            if not isinstance(class_row, dict):
+                continue
+            items = class_row.pop("items", None)
+            if items:
+                removed = True
+        if removed and snap.get("date"):
+            stripped.append(snap.get("date"))
+    return stripped
 
 
 def build_student_snapshot(student_data, class_analytics_list, captured_at=None, include_items=False, prior_items=None):
@@ -3729,8 +3747,14 @@ def upsert_student_snapshot(history, student_sn, student_name, snapshot, replace
     snaps = [snap for snap in snaps if snap.get("date") != date_str]
     snaps.append(snapshot)
     snaps.sort(key=lambda snap: snap.get("date") or "")
-    _strip_stale_snapshot_items(snaps)
+    stripped_dates = _strip_stale_snapshot_items(snaps)
     entry["snapshots"] = snaps
+    if stripped_dates:
+        noted = history.setdefault("_just_stripped", {})
+        days = noted.setdefault(str(student_sn), [])
+        for day in stripped_dates:
+            if day not in days:
+                days.append(day)
     return history
 
 
@@ -5328,7 +5352,10 @@ def scrape_all():
     except Exception as exc:
         print(f"::warning::scored-log not saved this run ({exc})")
     try:
-        publish_progress(data.get("students") or [], history, pacific_today())
+        if getattr(history, "complete", True):
+            publish_progress(data.get("students") or [], history, pacific_today())
+        else:
+            print("progress not saved: history incomplete")
     except Exception as exc:
         print(f"::warning::progress not saved this run ({exc})")
     print(f"\nData written to {OUTPUT_FILE}")

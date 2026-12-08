@@ -1,4 +1,7 @@
-"""The grades POST carries today's history rows only, and a failed history GET sends none."""
+"""The grades POST carries today's history rows, plus a row that just lost its assignment list.
+
+A failed history GET sends no history and does not publish progress.
+"""
 import json
 import sys
 import tempfile
@@ -28,10 +31,14 @@ class HistoryUploadTests(unittest.TestCase):
         self.posts = []
 
         def fake(method, path, token, payload=None):
-            if method == "GET":
+            if method == "GET" and path == "/v1/grades/history":
                 raise RuntimeError("history unavailable")
             self.posts.append((method, path, payload))
-            return {}
+            if method == "GET" and path == scraper.PROGRESS_DOC_PATH:
+                return {"doc": {}, "version": 3}
+            if method == "GET":
+                return {"doc": {}}
+            return {"version": 1}
 
         for patch in (
             mock.patch.object(scraper, "HISTORY_FILE", self.history_path),
@@ -91,6 +98,68 @@ class HistoryUploadTests(unittest.TestCase):
         self.assertNotIn("history", self.posts[0][2])
         saved = json.loads(self.history_path.read_text())
         self.assertEqual(saved["students"]["s1"]["snapshots"][0]["date"], OLD_DAY)
+
+    def test_upload_includes_the_row_that_just_lost_its_assignment_list(self):
+        just_aged = date.fromordinal(TODAY.toordinal() - (scraper.HISTORY_ITEM_DAYS + 1))
+        still_listed = date.fromordinal(TODAY.toordinal() - scraper.HISTORY_ITEM_DAYS)
+        history = {"students": {"s1": {"name": "", "snapshots": [
+            _snap(OLD_DAY, 80),
+            {
+                "date": just_aged.isoformat(),
+                "classes": {"Lab": {
+                    "pct": 85,
+                    "items": [{"title": "Old lab", "due": "2026-11-01", "state": "marked"}],
+                    "scores": {"oldlab": [8, 10]},
+                }},
+            },
+            {
+                "date": still_listed.isoformat(),
+                "classes": {"Lab": {
+                    "pct": 88,
+                    "items": [{"title": "Recent lab", "due": "2026-11-20", "state": "open"}],
+                    "scores": {"recentlab": [9, 10]},
+                }},
+            },
+        ]}}}
+        scraper.upsert_student_snapshot(history, "s1", "", _snap(TODAY.isoformat(), 91))
+        scraper.persist_grades({"students": []}, history)
+
+        uploaded = self.posts[0][2]["history"]["students"]["s1"]["snapshots"]
+        by_date = {snap["date"]: snap for snap in uploaded}
+        self.assertEqual(set(by_date), {just_aged.isoformat(), TODAY.isoformat()})
+        aged = by_date[just_aged.isoformat()]["classes"]["Lab"]
+        self.assertNotIn("items", aged)
+        self.assertEqual(aged["scores"], {"oldlab": [8, 10]})
+        saved = json.loads(self.history_path.read_text())
+        saved_rows = {snap["date"]: snap for snap in saved["students"]["s1"]["snapshots"]}
+        self.assertNotIn("items", saved_rows[just_aged.isoformat()]["classes"]["Lab"])
+        self.assertIn("items", saved_rows[still_listed.isoformat()]["classes"]["Lab"])
+        self.assertNotIn(still_listed.isoformat(), by_date)
+        self.assertNotIn(OLD_DAY, by_date)
+        self.assertNotIn("_just_stripped", saved)
+
+    def test_failed_history_get_does_not_put_progress(self):
+        with mock.patch.object(scraper, "require_scrape_config"), \
+             mock.patch.object(scraper, "is_summer_break", return_value=False), \
+             mock.patch.object(scraper, "login", return_value=object()), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
+             mock.patch.object(scraper, "STUDENTS", []):
+            scraper.scrape_all()
+
+        progress_calls = [call for call in self.posts if call[1] == scraper.PROGRESS_DOC_PATH]
+        self.assertEqual(progress_calls, [])
+        grades = [call for call in self.posts if call[0] == "POST" and call[1] == "/v1/grades"]
+        self.assertEqual(len(grades), 1)
+        self.assertNotIn("history", grades[0][2])
+
+    def test_publish_only_with_no_local_history_omits_history(self):
+        self.output_path.write_text(json.dumps({"students": []}))
+        scraper.publish_existing()
+        body = self.posts[0][2]
+        self.assertEqual((self.posts[0][0], self.posts[0][1]), ("POST", "/v1/grades"))
+        self.assertEqual(set(body), {"latest"})
+        self.assertNotIn("history", body)
+        self.assertFalse(self.history_path.exists())
 
     def test_more_than_120_days_keeps_the_oldest_day(self):
         history = {"students": {}}
