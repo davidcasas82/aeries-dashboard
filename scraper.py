@@ -2730,9 +2730,16 @@ def _compact_gradebook(student):
 
 
 def _view_is_publishable(student):
-    """True when the dashboard view already carries this student's classes."""
+    """True when the page will render this student from the view.
+
+    Same gate as profilesFromView: a view whose classes array is non-empty.
+    An empty classes list falls through to the raw gradebook, so that copy stays.
+    """
     view = student.get("view")
-    return isinstance(view, dict) and isinstance(view.get("classes"), list)
+    if not isinstance(view, dict):
+        return False
+    classes = view.get("classes")
+    return isinstance(classes, list) and len(classes) > 0
 
 
 def _log_payload_sections(data, label):
@@ -4665,19 +4672,36 @@ def build_tonight_plan(class_analytics, limit=3):
 
 
 def _view_assignment(assignment, today, kind):
-    """Assignment dict the dashboard can render without re-deriving rules."""
-    entry = dict(assignment or {})
+    """Fields the page and the glance cards render.
+
+    Replaces the raw gradebook row instead of copying it. The old copy carried
+    every portal column plus the full Classroom stamp into `view`, which is the
+    field that grew past the cap. Instructions, excerpt, and description stay
+    so the class sheet and the work card show the same text.
+    """
     formatted = format_assignment_entry(assignment, today, kind)
-    # The dashboard gets the full Classroom stamp (link, state) from classroom.class_context.
-    formatted.pop("classroom", None)
-    entry.update(formatted)
-    entry["description"] = (
-        assignment.get("description")
+    formatted["description"] = (
+        (assignment or {}).get("description")
         or formatted.get("name")
-        or entry.get("name")
         or ""
     )
-    return entry
+    if (assignment or {}).get("comment"):
+        formatted["comment"] = assignment["comment"]
+    if (assignment or {}).get("extra_credit"):
+        formatted["extra_credit"] = True
+    if (assignment or {}).get("date_completed"):
+        formatted["date_completed"] = assignment["date_completed"]
+    cr = (assignment or {}).get("classroom")
+    if isinstance(cr, dict):
+        stamp = dict(formatted.get("classroom") or {})
+        for key in ("state", "state_label", "late", "turned_in_on", "link",
+                    "instructions", "description", "excerpt"):
+            value = cr.get(key)
+            if value not in (None, "", [], False):
+                stamp[key] = value
+        if stamp:
+            formatted["classroom"] = stamp
+    return formatted
 
 
 def _urgency_reason(analyzed):
