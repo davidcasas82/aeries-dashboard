@@ -698,16 +698,26 @@ def switch_student(session, school_code, student_sn):
     url = f"{BASE_URL}/student/ChangeStudent.aspx"
     params = {"SC": school_code, "SN": student_sn}
     resp = session.get(url, params=params, allow_redirects=True)
-    return resp.status_code == 200
+    final_url = resp.url or ""
+    if "LoginParent" in final_url:
+        raise ScrapeError("student switch returned the login page")
+    if resp.status_code != 200:
+        raise ScrapeError(f"student switch failed (status {resp.status_code})")
+    return True
 
 
 def fetch_class_summary(session):
     url = f"{BASE_URL}/student/Widgets/ClassSummary/GetClassSummary"
     params = {"IsProfile": "True"}
-    resp = session.get(url, params=params)
-    if resp.status_code == 200 and "json" in resp.headers.get("content-type", ""):
-        return resp.json()
-    return None
+    resp = session.get(url, params=params, allow_redirects=True)
+    final_url = resp.url or ""
+    if "LoginParent" in final_url:
+        raise ScrapeError("class summary returned the login page")
+    if resp.status_code != 200:
+        raise ScrapeError(f"class summary failed (status {resp.status_code})")
+    if "json" not in resp.headers.get("content-type", ""):
+        return None
+    return resp.json()
 
 
 def _parse_att_summary_area(html):
@@ -1448,6 +1458,21 @@ def fetch_all_assignments(session):
     return entries
 
 
+def _post_gradebook_class(session, form_data):
+    return session.post(
+        f"{BASE_URL}/student/GradebookDetails.aspx",
+        data=form_data,
+        headers={
+            "X-MicrosoftAjax": "Delta=true",
+            "X-Requested-With": "XMLHttpRequest",
+        },
+    )
+
+
+def _gradebook_postback_ok(resp):
+    return resp.status_code == 200 and len(resp.text or "") > 500
+
+
 def iter_gradebook_class_pages(session):
     """Yield one GradebookDetails page per current-term class.
 
@@ -1482,6 +1507,7 @@ def iter_gradebook_class_pages(session):
         return
 
     count = len(chosen)
+    dropped = []
     start_index = 0
     if meta.get("preload_ok"):
         yield {
@@ -1501,16 +1527,12 @@ def iter_gradebook_class_pages(session):
         )
         form_data["__ASYNCPOST"] = "true"
 
-        resp2 = session.post(
-            f"{BASE_URL}/student/GradebookDetails.aspx",
-            data=form_data,
-            headers={
-                "X-MicrosoftAjax": "Delta=true",
-                "X-Requested-With": "XMLHttpRequest",
-            },
-        )
+        resp2 = _post_gradebook_class(session, form_data)
+        if not _gradebook_postback_ok(resp2):
+            print(f"::warning::GradebookDetails postback failed for class {ordinal}/{count}")
+            resp2 = _post_gradebook_class(session, form_data)
 
-        if resp2.status_code == 200 and len(resp2.text) > 500:
+        if _gradebook_postback_ok(resp2):
             yield {
                 "label": class_label, "ordinal": ordinal, "count": count,
                 "soup": BeautifulSoup(resp2.text, "html.parser"),
@@ -1523,6 +1545,12 @@ def iter_gradebook_class_pages(session):
             vsg_match = re.search(r"__VIEWSTATEGENERATOR\|([^|]+)\|", resp2.text)
             if vsg_match:
                 all_inputs["__VIEWSTATEGENERATOR"] = vsg_match.group(1)
+        else:
+            dropped.append(ordinal)
+
+    if dropped:
+        print(f"::warning::partial gradebook scrape: {len(dropped)} class page(s) dropped")
+        raise ScrapeError("partial gradebook scrape")
 
 
 def parse_assignment_rows(soup):
@@ -2939,6 +2967,42 @@ def publish_existing():
         raise ScrapeError(f"{OUTPUT_FILE} not found — nothing to publish")
     data = json.loads(OUTPUT_FILE.read_text())
     persist_grades(data, load_grade_history())
+
+
+def _latest_document(remote):
+    if not isinstance(remote, dict):
+        return {}
+    wrapped = remote.get("latest")
+    if isinstance(wrapped, dict):
+        return wrapped
+    if isinstance(remote.get("students"), list):
+        return remote
+    return {}
+
+
+def load_previous_grades():
+    if OUTPUT_FILE.exists():
+        try:
+            loaded = json.loads(OUTPUT_FILE.read_text())
+        except (json.JSONDecodeError, OSError):
+            return {}, True
+        return (loaded if isinstance(loaded, dict) else {}), True
+    if not family_data_configured():
+        return {}, True
+    try:
+        token = family_unlock()
+        remote = family_request("GET", "/v1/grades/latest", token)
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "error"
+        print(f"family-data: latest fetch skipped (status {status})")
+        return {}, False
+    except Exception as exc:
+        print(f"family-data: latest fetch skipped ({type(exc).__name__})")
+        return {}, False
+    latest = _latest_document(remote)
+    if latest.get("students"):
+        print("family-data: loaded latest from Worker")
+    return latest, True
 
 
 def load_grade_history():
@@ -5178,12 +5242,7 @@ def _prepare_student_view(student_data, history, aeries_series_by_class=None):
 def scrape_all():
     require_scrape_config()
 
-    previous_data = {}
-    if OUTPUT_FILE.exists():
-        try:
-            previous_data = json.loads(OUTPUT_FILE.read_text())
-        except Exception:
-            previous_data = {}
+    previous_data, prior_known = load_previous_grades()
 
     # Retired Grok fields must not ride along when a prior student is carried forward.
     for prior_student in previous_data.get("students") or []:
@@ -5214,6 +5273,8 @@ def scrape_all():
                 raise
             except Exception as e:
                 print(f"  WARNING: attendance refresh failed ({e}); preserving prior data")
+        if not prior_known:
+            raise ScrapeError("family-data latest unavailable; refusing to replace stored grades")
         data = previous_data.copy() if previous_data else {
             "last_updated": datetime.now(timezone.utc).isoformat(),
             "district": "Tustin USD",
@@ -5357,6 +5418,9 @@ def scrape_all():
         data["students"] = previous_data["students"]
 
     data["summer_break"] = False
+
+    if not prior_known and (failed or not data["students"]):
+        raise ScrapeError("family-data latest unavailable; refusing to replace stored grades")
 
     persist_grades(data, history)
     try:
