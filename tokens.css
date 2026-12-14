@@ -48,3 +48,10 @@
     --btn-radius:14px; --btn-height:3rem;
   }
 }
+@media (pointer: fine) and (min-width: 900px) and (max-width: 1399px){
+  :root{
+    --ring-size:3rem;
+    --cc-pad:.7rem .8rem;
+    --cc-col-gap:.6rem;
+  }
+}

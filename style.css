@@ -567,6 +567,7 @@ svg.ico{
   white-space:nowrap;
 }
 @media (pointer: fine) and (min-width: 900px){
+  .class-card{container-type:inline-size}
   .cc-body h3{min-width:0;overflow-wrap:break-word}
   .cc-foot{grid-template-columns:minmax(0,1fr)}
   .cc-pct{justify-self:end;align-self:start}
@@ -577,6 +578,10 @@ svg.ico{
     min-width:0;
   }
   .prog-trend .name{min-width:0;overflow-wrap:break-word}
+  @container (max-width: 310px){
+    .cc-body{grid-column:2 / -1}
+    .cc-pct{grid-column:2 / -1;justify-self:start}
+  }
 }
 .cc-was.up{color:var(--up)}
 .cc-was.down{color:var(--down)}
@@ -1455,4 +1460,10 @@ svg.ico{
 /* ── Car / Large touch display >= 1700px ── */
 @media (pointer: coarse) and (min-width:1700px){
   html{font-size:22px}
+}
+
+/* ── Narrower fine-pointer laptops (1280-1399px): give 2-col class cards room so words don't split mid-word ── */
+@media (pointer: fine) and (min-width:1280px) and (max-width:1399px){
+  .app{grid-template-columns:12.5rem minmax(0,1fr)}
+  .content{grid-template-columns:minmax(0,1fr) 21.5rem;padding:.5rem 1.25rem 2rem;gap:1rem}
 }

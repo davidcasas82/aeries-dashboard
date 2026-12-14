@@ -1179,6 +1179,7 @@ test('Help tab works on direct ?tab=help load, student switch, and refresh witho
 
 const CLASS_CARD_LAYOUT_CASES = [
   { name: 'laptop-1280x800', width: 1280, height: 800, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
+  { name: 'laptop-1366x768', width: 1366, height: 768, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
   { name: 'laptop-1440x900', width: 1440, height: 900, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
   { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
   { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
@@ -1207,15 +1208,15 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           recent: [], assignments: [],
         },
         {
-          period: 3, course_name: 'Physics & Eng', teacher: 'Teacher C', percent: '76', mark: 'C',
-          urgency: 'ok', delta_7d: 0.0, pct_history: [76.0, 76.0],
+          period: 3, course_name: 'English 9/Honors', teacher: 'Teacher C', percent: '88', mark: 'B+',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [88.0, 88.0],
           missing_count: 0, missing: [], awaiting_count: 1, awaiting: [],
           upcoming: [{ title: 'Lab', due_date: '12/19/2026', points_possible: 25 }],
           recent: [], assignments: [],
         },
         {
-          period: 4, course_name: 'Span 1 (IVC)', teacher: 'Teacher D', percent: '', mark: '',
-          urgency: 'ok', delta_7d: 0.0, pct_history: [],
+          period: 4, course_name: 'HonorsChemistry/Physics', teacher: 'Teacher D', percent: '82', mark: 'B-',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [82.0, 82.0],
           missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
           upcoming: [], recent: [], assignments: [],
         },
@@ -1354,48 +1355,75 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
       }, vc.fine);
       expect(geometryIssues).toEqual([]);
 
-      // At 1280x800 laptop, verify 'Int Eng&Marktg' is not truncated and neither 'Eng' nor 'Marktg' breaks mid-word
-      if (vc.name === 'laptop-1280x800') {
-        const wordWrapCheck = await page.evaluate(() => {
-          const h3 = [...document.querySelectorAll('.class-card .cc-body h3')]
-            .find((el) => el.textContent.trim() === 'Int Eng&Marktg');
-          if (!h3) return { found: false };
-          const textNodes = [];
+      // Extract exact visual lines for every class-card title via Range.getClientRects()
+      const titleLinesMap = await page.evaluate(() => {
+        const out = {};
+        for (const h3 of document.querySelectorAll('.class-card .cc-body h3')) {
+          const full = h3.textContent.trim();
+          const lines = [];
           const walker = document.createTreeWalker(h3, NodeFilter.SHOW_TEXT);
-          let n;
-          while ((n = walker.nextNode())) textNodes.push(n);
-          const tokenLines = (word) => {
-            for (const tn of textNodes) {
-              const idx = tn.textContent.indexOf(word);
-              if (idx !== -1) {
-                const r = document.createRange();
-                r.setStart(tn, idx);
-                r.setEnd(tn, idx + word.length);
-                const rects = Array.from(r.getClientRects()).filter((b) => b.width > 0 && b.height > 0);
-                const ys = [];
-                for (const b of rects) {
-                  if (!ys.some((y) => Math.abs(y - b.top) < 4)) ys.push(b.top);
-                }
-                return ys.length;
+          let tn;
+          while ((tn = walker.nextNode())) {
+            const t = tn.textContent || '';
+            for (let i = 0; i < t.length; i++) {
+              const r = document.createRange();
+              r.setStart(tn, i);
+              r.setEnd(tn, i + 1);
+              const rect = r.getBoundingClientRect();
+              if (rect.width <= 0 && rect.height <= 0) continue;
+              let line = lines.find((l) => Math.abs(l.top - rect.top) < 4);
+              if (!line) {
+                line = { top: rect.top, text: '' };
+                lines.push(line);
               }
+              line.text += t[i];
             }
-            return 0;
-          };
-          return {
-            found: true,
-            text: h3.textContent.trim(),
-            clipped: h3.scrollHeight > h3.clientHeight + 1.5 || h3.scrollWidth > h3.clientWidth + 1.5,
-            engLines: tokenLines('Eng'),
-            marktgLines: tokenLines('Marktg'),
-          };
-        });
-        expect(wordWrapCheck).toEqual({
-          found: true,
-          text: 'Int Eng&Marktg',
-          clipped: false,
-          engLines: 1,
-          marktgLines: 1,
-        });
+          }
+          lines.sort((a, b) => a.top - b.top);
+          out[full] = lines.map((l) => l.text.trim()).filter(Boolean);
+        }
+        return out;
+      });
+
+      // At 1280, 1366, and 1440 fine pointer, every normal word must land intact on a single visual line
+      if (vc.fine) {
+        const wholeWordChecks = [
+          ['Int Eng&Marktg', ['Int', 'Eng', 'Marktg']],
+          ['Advancement Via Individual Determination Seminar', ['Advancement', 'Via', 'Individual', 'Determination', 'Seminar']],
+          ['English 9/Honors', ['English', '9', 'Honors']],
+          ['HonorsChemistry/Physics', ['HonorsChemistry', 'Physics']],
+        ];
+        for (const [course, words] of wholeWordChecks) {
+          const lines = titleLinesMap[course] || [];
+          expect(lines.length, `expected visual lines for "${course}" at ${vc.name}`).toBeGreaterThan(0);
+          for (const word of words) {
+            expect(
+              lines.some((line) => line.includes(word)),
+              `word "${word}" split across lines in "${course}" at ${vc.name}: ${JSON.stringify(lines)}`
+            ).toBe(true);
+          }
+        }
+      }
+
+      // On touch viewports (390, 320, 1920), verify exact main line breaks (no <wbr> changes on coarse pointer)
+      if (vc.name === 'phone-390x844') {
+        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int Eng&Marktg']);
+        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
+        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
+        expect(titleLinesMap['Advancement Via Individual Determination Seminar']).toEqual([
+          'Advancement', 'Via Individual', 'Determination', 'Seminar',
+        ]);
+      } else if (vc.name === 'phone-320x568') {
+        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int', 'Eng&Marktg']);
+        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
+        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
+      } else if (vc.name === 'car-1920x1080') {
+        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int Eng&Marktg']);
+        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
+        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
+        expect(titleLinesMap['Advancement Via Individual Determination Seminar']).toEqual([
+          'Advancement', 'Via Individual', 'Determination', 'Seminar',
+        ]);
       }
 
       // Guard exact phone (390x844 touch) and car (1920x1080 touch) baseline values from main
