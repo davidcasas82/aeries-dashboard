@@ -3281,12 +3281,15 @@
         }
 
         function doneItemDate(it) {
-            const raw = it.date_completed || it.turned_in_on || it.due_iso || it.due_date || '';
+            const h = (it && it.history) || {};
+            const completed = it.date_completed || h.completed || h.scored_on || '';
+            const turnedIn = it.turned_in_on || h.turned_in_on || '';
+            const raw = completed || turnedIn || it.due_iso || it.due_date || '';
             const day = glanceParseDay(raw);
             return {
                 raw,
                 ts: day ? day.getTime() : -1,
-                kind: it.date_completed ? 'Graded' : (it.turned_in_on ? 'Turned in' : 'Due'),
+                kind: completed ? 'Graded' : (turnedIn ? 'Turned in' : 'Due'),
             };
         }
 

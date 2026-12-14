@@ -590,3 +590,88 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-summer-phone-390x844.png'), fullPage: false });
   }
 });
+
+test('Done feed reads history.completed and history.scored_on from live work doc', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountSyntheticRoutes(page);
+
+  const syntheticWorkDoc = {
+    students: [
+      {
+        sn: '1001',
+        name: 'Student 1',
+        items: [
+          {
+            id: 'wk-1',
+            class_name: 'History',
+            title: 'Earlier Due Finished Latest',
+            bucket: 'done',
+            due_date: '2026-12-03',
+            due_iso: '2026-12-03',
+            points_earned: 19,
+            points_possible: 20,
+            percentage: 95,
+            category: 'Essays',
+            topic: 'Industrial Era',
+            history: { completed: '2026-12-12' },
+          },
+          {
+            id: 'wk-2',
+            class_name: 'Physics',
+            title: 'Scored Only Item',
+            bucket: 'done',
+            due_date: '2026-12-05',
+            due_iso: '2026-12-05',
+            points_earned: 42,
+            points_possible: 50,
+            percentage: 84,
+            category: 'Quizzes',
+            topic: 'Unit 3: Energy',
+            history: { scored_on: '2026-12-11' },
+          },
+          {
+            id: 'wk-3',
+            class_name: 'Biology',
+            title: 'Later Due Finished Earlier',
+            bucket: 'done',
+            due_date: '2026-12-10',
+            due_iso: '2026-12-10',
+            points_earned: 24,
+            points_possible: 25,
+            percentage: 96,
+            category: 'Labs',
+            topic: 'Cell Structure',
+            history: { completed: '2026-12-09' },
+          },
+        ],
+      },
+    ],
+  };
+
+  await page.route('**/v1/docs/aeries/work', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: syntheticWorkDoc }) })
+  );
+
+  await page.goto('/');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+  await page.locator('#tabNav [data-tab="done"]').click();
+  await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
+
+  const titles = await page.locator('#mainContent .done-row .ai-title').allTextContents();
+  expect(titles).toEqual([
+    'Earlier Due Finished Latest',
+    'Scored Only Item',
+    'Later Due Finished Earlier',
+  ]);
+
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Earlier Due Finished Latest' }).locator('.done-lead'),
+  ).toContainText('Graded Sat, Dec 12');
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Scored Only Item' }).locator('.done-lead'),
+  ).toContainText('Graded Fri, Dec 11');
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Later Due Finished Earlier' }).locator('.done-lead'),
+  ).toContainText('Graded Wed, Dec 9');
+});
