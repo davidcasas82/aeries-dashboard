@@ -746,6 +746,52 @@ svg.ico{
   background:var(--surface-2);
   color:var(--text-muted);
 }
+.done-lead{
+  display:block;
+  font-size:var(--fs-meta);
+  font-weight:700;
+  color:var(--text-muted);
+  margin-bottom:.08rem;
+}
+.done-outcome{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  background:var(--g-bg);
+  color:var(--g);
+  white-space:nowrap;
+}
+.done-impact{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  background:var(--accent-soft);
+  color:var(--accent);
+  white-space:nowrap;
+}
+.done-impact.up{background:var(--grade-a-bg);color:var(--grade-a)}
+.done-impact.down{background:var(--missing-bg);color:var(--missing)}
+.done-late{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  background:var(--wait-bg);
+  color:var(--wait);
+  white-space:nowrap;
+}
+.done-topic{
+  background:var(--accent-soft);
+  color:var(--accent);
+}
 
 /* ── Inline Progress & history (Help tab) ── */
 .progress-stack{display:grid;gap:var(--gap)}
