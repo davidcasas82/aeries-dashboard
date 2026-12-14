@@ -471,7 +471,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   // Amber stale (>20h, <=44h)
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
-  await expect(page.locator('#statusText')).toContainText('Updated');
+  await expect(page.locator('#statusText')).toContainText('Aeries updated');
 
   // Red very-stale (>44h)
   const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();

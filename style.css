@@ -240,7 +240,7 @@ svg.ico{
   font-weight:700;
   font-family:inherit;
 }
-@media (hover: none){
+@media (hover: none) and (pointer: coarse){
   .touch-hide{display:none}
 }
 @media (min-width:640px){
@@ -645,8 +645,13 @@ svg.ico{
   overflow-x:auto;
   -webkit-overflow-scrolling:touch;
   scrollbar-width:none;
-  padding:0 1.5rem .15rem 0;
-  scroll-padding-right:1.5rem;
+  margin-inline:-1rem;
+  padding:0 1rem .15rem 1rem;
+  scroll-padding-inline:1rem;
+}
+.filter-row.scroll-row::after{
+  content:'';
+  flex:0 0 1rem;
 }
 .filter-row.scroll-row::-webkit-scrollbar{display:none}
 .filter-row.scroll-row .pill-btn{flex:0 0 auto;white-space:nowrap}
@@ -894,7 +899,7 @@ svg.ico{
   flex-shrink:0;
 }
 .glance-drawer-top > div{min-width:0}
-.glance-drawer-kicker{font-size:var(--fs-meta);font-weight:700;color:var(--text-muted);display:flex;gap:.4rem;flex-wrap:wrap}
+.glance-drawer-kicker{font-size:var(--fs-meta);font-weight:700;color:var(--text-muted);display:flex;gap:.2rem .35rem;flex-wrap:wrap;text-wrap:balance;line-height:1.35}
 .glance-drawer-kicker .miss{color:var(--missing);font-weight:800}
 .glance-drawer h2{font-size:1.6rem;font-weight:800;line-height:1.15;margin-top:.15rem}
 .glance-drawer-class{font-size:var(--fs-meta);color:var(--text-muted);margin-top:.2rem}
