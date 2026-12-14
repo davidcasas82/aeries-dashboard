@@ -498,7 +498,7 @@ def match_items_to_assignments(items, assignments, today=None):
             codes_agree = bool(title_codes(item.get("title")) & title_codes(a.get("description")))
             a_due = _aeries_date(a.get("due_date"))
             gap = abs((i_due - a_due).days) if (i_due and a_due) else None
-            if gap is not None and gap > _allowed_gap_days(sim, codes_agree) and sim < 0.9:
+            if gap is not None and gap > _allowed_gap_days(sim, codes_agree):
                 continue
             if gap is None and sim < 0.75:
                 continue

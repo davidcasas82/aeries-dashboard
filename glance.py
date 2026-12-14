@@ -554,17 +554,32 @@ def _as_work_item(raw):
     return None
 
 
+def _work_item_id(item):
+    if not isinstance(item, dict):
+        return ""
+    cr = item.get("classroom") or {}
+    raw = item.get("number") or item.get("id") or (cr.get("id") if isinstance(cr, dict) else "")
+    return str(raw or "").strip()
+
+
+def _work_dedupe_key(item):
+    name = _work_name(item)
+    due = _work_due_key(item)
+    due_s = due.isoformat() if due else str((item or {}).get("due_date") or (item or {}).get("due") or "").strip()
+    return (name.lower(), due_s, _work_item_id(item))
+
+
 def _class_work(cls):
     upcoming = [_as_work_item(a) for a in cls.get("upcoming") or []]
     missing = [_as_work_item(a) for a in cls.get("missing") or []]
     extra = []
     cr = cls.get("classroom") or {}
-    seen = {(i.get("name") or "").lower() for i in upcoming if i}
+    seen = {_work_dedupe_key(i) for i in upcoming if i}
     for e in cr.get("classroom_only") or []:
         title = (e.get("title") or "").strip()
-        if not title or title.lower() in seen:
+        if not title:
             continue
-        extra.append({
+        cand = {
             "name": title,
             "due_date": e.get("due_date") or "",
             "source": "classroom",
@@ -576,7 +591,12 @@ def _class_work(cls):
                 "instructions": e.get("instructions"),
                 "due": e.get("due"),
             },
-        })
+        }
+        key = _work_dedupe_key(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        extra.append(cand)
     return [i for i in upcoming if i] + extra, [i for i in missing if i]
 
 
@@ -697,11 +717,13 @@ def collect_due_soon(view_classes, today):
             name = _work_name(item)
             if not name:
                 continue
-            key = (course.lower(), name.lower())
+            dkey = _work_dedupe_key(item)
+            key = (course.lower(), dkey)
             if key in seen:
                 continue
             seen.add(key)
             due = _work_due_key(item)
+            item_slug = "-".join(p for p in (name, due.isoformat() if due else "", _work_item_id(item)) if p)
             if _not_open_work(item):
                 suppressed += 1
                 continue
@@ -711,7 +733,7 @@ def collect_due_soon(view_classes, today):
                 rows.append(_band_item(
                     band="due_soon", kind="due_soon", icon="→",
                     label=DUE_SOON_NO_DATE,
-                    title=name, cls=cls, item_key=name, due=None,
+                    title=name, cls=cls, item_key=item_slug, due=None,
                 ))
                 continue
             if due < today_d:
@@ -721,7 +743,7 @@ def collect_due_soon(view_classes, today):
             rows.append(_band_item(
                 band="due_soon", kind="due_soon", icon="→",
                 label=due_when_label(due, today_d),
-                title=name, cls=cls, item_key=name, due=due,
+                title=name, cls=cls, item_key=item_slug, due=due,
             ))
     rows.sort(key=lambda r: (
         0 if r.get("due_key") else 1,
@@ -1265,7 +1287,7 @@ def _class_raw_work(cls):
         name = _work_name(a)
         if not name:
             continue
-        key = name.lower()
+        key = _work_dedupe_key(a)
         if key in seen:
             continue
         seen.add(key)
@@ -1273,14 +1295,14 @@ def _class_raw_work(cls):
     cr = (cls or {}).get("classroom") or {}
     for extra in cr.get("classroom_only") or []:
         title = (extra.get("title") or extra.get("name") or "").strip()
-        if not title or title.lower() in seen:
+        if not title:
             continue
-        seen.add(title.lower())
-        raws.append({
+        cand = {
             "name": title,
             "due_date": extra.get("due_date") or extra.get("due") or "",
             "source": "classroom",
             "classroom": {
+                "id": extra.get("id"),
                 "state": extra.get("state"),
                 "state_label": extra.get("state_label"),
                 "instructions": extra.get("instructions"),
@@ -1290,7 +1312,12 @@ def _class_raw_work(cls):
                 "due_date": extra.get("due_date"),
                 "turned_in_on": extra.get("turned_in_on"),
             },
-        })
+        }
+        key = _work_dedupe_key(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        raws.append(cand)
     return raws
 
 
