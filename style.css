@@ -135,9 +135,10 @@ svg.ico{
 .status.stale,
 .status.very-stale,
 .status.paused{
-  padding:.3rem .65rem;
+  padding:.24rem .6rem;
   border-radius:12px;
 }
+.status-detail{display:none}
 .status.stale{background:var(--wait-bg);color:var(--wait);font-weight:700}
 .status.stale .dot{background:var(--wait)}
 .status.very-stale{background:var(--missing-bg);color:var(--missing);font-weight:700}
@@ -405,17 +406,11 @@ svg.ico{
 .ai-sub-row{
   display:flex;
   align-items:center;
-  gap:.35rem;
+  gap:.45rem;
   flex-wrap:wrap;
   margin-top:.12rem;
 }
 .ai-sub-row .ai-sub{margin-top:0}
-.meta-sep{
-  color:var(--text-muted);
-  font-size:var(--fs-meta);
-  font-weight:700;
-  line-height:1;
-}
 .weight-pill{
   display:inline-flex;
   align-items:center;
@@ -719,6 +714,7 @@ svg.ico{
   display:inline-flex;
   align-items:center;
   gap:.4rem;
+  white-space:nowrap;
 }
 .pill-btn.on{
   background:var(--accent);
@@ -764,6 +760,7 @@ svg.ico{
   font-weight:700;
   background:var(--surface-2);
   color:var(--text-muted);
+  white-space:nowrap;
 }
 .done-lead{
   display:block;
@@ -917,6 +914,7 @@ svg.ico{
   background:var(--missing-bg);
   color:var(--missing);
   margin-right:.4rem;
+  white-space:nowrap;
 }
 .prog-move-card{padding:1.1rem;display:grid;gap:.5rem}
 .prog-move-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
@@ -1383,6 +1381,7 @@ svg.ico{
   }
   .kid-switch{order:1}
   .status{order:2;grid-column:auto;justify-self:start}
+  .status-detail{display:inline}
   .topbar-actions{order:3}
   .scroll{grid-column:2;grid-row:2}
   .content{

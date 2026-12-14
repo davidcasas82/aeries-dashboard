@@ -268,6 +268,90 @@ async function mountSyntheticRoutes(page) {
   );
 }
 
+async function assertSingleLinePillsAndNoTrailingDot(page) {
+  const issues = await page.evaluate(() => {
+    const out = [];
+    const pillSelector = [
+      '.weight-pill',
+      '.help-miss-pill',
+      '.help-delta',
+      '.prog-flag-tag',
+      '.done-outcome',
+      '.done-impact',
+      '.done-late',
+      '.work-tag',
+      '.help-count-chip',
+      '.pill-btn',
+    ].join(',');
+    for (const el of document.querySelectorAll(pillSelector)) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
+      const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
+      if (tops.size > 1) {
+        out.push(`wrapped pill: "${el.textContent.trim()}" (${tops.size} lines)`);
+      }
+    }
+    for (const chip of document.querySelectorAll('.chip')) {
+      const r = chip.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const label = chip.querySelector('span') || chip;
+      const range = document.createRange();
+      if (label === chip) {
+        for (const n of chip.childNodes) {
+          if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
+            range.selectNodeContents(n);
+            const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
+            const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
+            if (tops.size > 1) out.push(`wrapped chip: "${chip.textContent.trim()}"`);
+          }
+        }
+      } else {
+        range.selectNodeContents(label);
+        const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
+        const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
+        if (tops.size > 1) out.push(`wrapped chip label: "${label.textContent.trim()}"`);
+      }
+    }
+    // Verify no visual text line ends with a stranded middot '·'
+    for (const container of document.querySelectorAll('.ai-sub-row, .ai-sub, #statusText')) {
+      const r = container.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = node.textContent || '';
+        if (!text.includes('·')) continue;
+        // Walk characters to detect if any '·' is the last non-space char on its visual line
+        for (let i = 0; i < text.length; i++) {
+          if (text[i] !== '·') continue;
+          const dotRange = document.createRange();
+          dotRange.setStart(node, i);
+          dotRange.setEnd(node, i + 1);
+          const dotRect = dotRange.getBoundingClientRect();
+          if (!dotRect || dotRect.width <= 0) continue;
+          // Find next non-whitespace char in same text node
+          let j = i + 1;
+          while (j < text.length && /\s/.test(text[j])) j++;
+          if (j < text.length) {
+            const nextRange = document.createRange();
+            nextRange.setStart(node, j);
+            nextRange.setEnd(node, j + 1);
+            const nextRect = nextRange.getBoundingClientRect();
+            if (nextRect && nextRect.top > dotRect.bottom - 2) {
+              out.push(`line ends with middot in "${container.textContent.trim()}"`);
+            }
+          }
+        }
+      }
+    }
+    return out;
+  });
+  expect(issues).toEqual([]);
+}
+
 async function assertMinFontSize(page, minPx) {
   const offenders = await page.evaluate((min) => {
     const out = [];
@@ -419,6 +503,7 @@ for (const vp of VIEWPORTS) {
     ).toContainText('Due Tue, Dec 22');
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
+      await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
       await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice4-upcoming-phone-390x844.png'), fullPage: false });
@@ -449,6 +534,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).locator('.done-topic')).toHaveText('Unit 3: Energy');
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
+      await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1') {
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
@@ -487,20 +573,26 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#helpWeakTopicsList')).toContainText('La Comida');
     await expect(page.locator('#helpWeakTopicsList')).toContainText('Unit 3: Energy');
     await expect(page.locator('#helpWeakTopicsList')).toContainText('Linear Systems');
-    // Separator between class name and pill in Weakest topics and work rows
-    await expect(page.locator('#helpWeakTopicsList .meta-sep').first()).toHaveText('·');
-    await expect(page.locator('#helpWorkList .meta-sep').first()).toHaveText('·');
-    // At 390px phone, 'Missing & low-scored' heading stays on one line beside the count chip
+    // No stray dot separators that can strand at line ends when wrapping
+    await expect(page.locator('.meta-sep')).toHaveCount(0);
+    // At 390px phone, 'Missing & low-scored' heading stays on one line beside the count chip,
+    // and the fresh status line stays on one line.
     if (vp.name === 'phone-390x844') {
       const headingLayout = await page.evaluate(() => {
         const h2 = document.querySelector('#helpNeedsSection .help-work-head h2');
         const chip = document.getElementById('helpWorkCount');
+        const statusText = document.getElementById('statusText');
         const hr = h2.getBoundingClientRect();
         const cr = chip.getBoundingClientRect();
-        return { h2Height: hr.height, sameRow: Math.abs(hr.top - cr.top) < 12 };
+        return {
+          h2Height: hr.height,
+          sameRow: Math.abs(hr.top - cr.top) < 12,
+          statusHeight: statusText.getBoundingClientRect().height,
+        };
       });
       expect(headingLayout.h2Height).toBeLessThan(36);
       expect(headingLayout.sameRow).toBe(true);
+      expect(headingLayout.statusHeight).toBeLessThanOrEqual(30);
     }
     // Existing Progress features intact
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
@@ -513,6 +605,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('.year-bar-track')).toBeVisible();
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
+      await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1') {
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
@@ -575,13 +668,18 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.locator('#pinInput').fill(FIXTURE_PIN);
   await page.locator('#unlockBtn').click();
 
-  // Amber stale (1 missed scheduled scrape) — visible on every tab via the single header #statusLine
+  const assertStatusSingleLine = async (label) => {
+    const h = await page.evaluate(() => document.getElementById('statusText').getBoundingClientRect().height);
+    expect(h, `statusText should be 1 line on 390px phone in ${label} state`).toBeLessThanOrEqual(30);
+  };
+
+  // Amber stale (1 missed scheduled scrape) — visible on every tab, 1 line on 390px phone
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
-  await expect(page.locator('#statusText')).toContainText('Overnight check missed');
-  await expect(page.locator('#statusText')).toContainText('Aeries updated');
-  await expect(page.locator('#statusText')).toContainText(/\d{1,2}:\d{2}\s*[AP]M\s*PT/);
+  await expect(page.locator('#statusText')).toHaveText('Missed last night · updated Dec 13', { useInnerText: true });
+  await expect(page.locator('#statusLine')).toHaveAttribute('title', /Overnight check missed.*1:25 AM PT/);
+  await assertStatusSingleLine('stale');
   for (const tab of ['upcoming', 'done', 'help', 'home']) {
     await page.locator(`#tabNav [data-tab="${tab}"]`).click();
     await expect(page.locator('#statusLine')).toBeVisible();
@@ -608,8 +706,9 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.reload();
 
   await expect(page.locator('#statusLine')).toHaveClass(/very-stale/);
-  await expect(page.locator('#statusText')).toContainText('Not updated since');
-  await expect(page.locator('#statusText')).toContainText(/\d{1,2}:\d{2}\s*[AP]M\s*PT/);
+  await expect(page.locator('#statusText')).toHaveText('Not updated since Dec 12', { useInnerText: true });
+  await expect(page.locator('#statusLine')).toHaveAttribute('title', /Not updated since Dec 12, 1:25 AM PT/);
+  await assertStatusSingleLine('very-stale');
   await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
   await assertMinFontSize(page, 17);
 
@@ -639,9 +738,9 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await expect(page.locator('.attn')).toHaveCount(0);
   await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'summer');
-  await expect(page.locator('#statusText')).toContainText('Summer break');
-  await expect(page.locator('#statusText')).toContainText('resumes Aug 18');
+  await expect(page.locator('#statusText')).toHaveText('Summer break · back Aug 18', { useInnerText: true });
   await expect(page.locator('#statusText')).not.toContainText('Summer break · Summer');
+  await assertStatusSingleLine('summer');
   await assertMinFontSize(page, 17);
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {
@@ -666,13 +765,39 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.reload();
   await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'no-school');
-  await expect(page.locator('#statusText')).toContainText('No school');
-  await expect(page.locator('#statusText')).toContainText('resumes Jan 5');
+  await expect(page.locator('#statusText')).toHaveText('No school · back Jan 5', { useInnerText: true });
+  await assertStatusSingleLine('no-school');
   await expect(page.locator('#statusLine')).not.toHaveClass(/stale/);
+  // Per-student freshness: Kid A (Student 1) succeeded today, Kid B (Student 2) failed yesterday
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          last_updated: '2026-12-14T09:08:00Z',
+          students: [
+            { ...SYNTHETIC_LATEST.students[0], last_scraped: '2026-12-14T09:08:00Z' },
+            { ...SYNTHETIC_LATEST.students[1], last_scraped: '2026-12-13T09:24:00Z' },
+          ],
+        },
+      }),
+    })
+  );
+  await page.reload();
+  await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'fresh');
+  await expect(page.locator('#statusText')).toContainText('Aeries updated today');
+  await assertStatusSingleLine('per-student-fresh');
+  await page.locator('#kidSwitch button', { hasText: 'Student 2' }).click();
+  await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
+  await expect(page.locator('#statusText')).toHaveText('Missed last night · updated Dec 13', { useInnerText: true });
+  await assertStatusSingleLine('per-student-stale');
 });
 
-test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow or chip clipping', async ({ page }) => {
+test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow, single-line pills, and stale/very-stale <= 2 rows', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.clock.install({ time: new Date('2026-12-14T17:00:00Z') });
   await mountSyntheticRoutes(page);
   await page.goto('/');
   await page.locator('#pinInput').fill(FIXTURE_PIN);
@@ -686,11 +811,14 @@ test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow 
       return {
         docOverflow: document.documentElement.scrollWidth - window.innerWidth,
         scrollOverflow: sa ? sa.scrollWidth - sa.clientWidth : 0,
+        statusHeight: document.getElementById('statusText').getBoundingClientRect().height,
       };
     });
     expect(overflow.docOverflow, `doc horizontal overflow on ${tab} at 320px`).toBeLessThanOrEqual(1);
     expect(overflow.scrollOverflow, `scrollArea horizontal overflow on ${tab} at 320px`).toBeLessThanOrEqual(1);
+    expect(overflow.statusHeight, `statusText <= 2 rows on ${tab} at 320px`).toBeLessThanOrEqual(58);
     await assertMinFontSize(page, 17);
+    await assertSingleLinePillsAndNoTrailingDot(page);
     const clippedChips = await page.evaluate(() => {
       const bad = [];
       for (const el of document.querySelectorAll('.chip')) {
@@ -703,6 +831,29 @@ test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow 
       return bad;
     });
     expect(clippedChips).toEqual([]);
+  }
+
+  // Also verify stale and very-stale headers at 320px stay <= 2 rows with zero overflow
+  for (const [label, stamp, expectedState] of [
+    ['stale', '2026-12-13T09:25:00Z', 'stale'],
+    ['very-stale', '2026-12-12T09:25:00Z', 'very-stale'],
+  ]) {
+    await page.route('**/v1/grades/latest', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ latest: { ...SYNTHETIC_LATEST, last_updated: stamp } }),
+      })
+    );
+    await page.reload();
+    await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', expectedState);
+    const metrics = await page.evaluate(() => ({
+      docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      statusHeight: document.getElementById('statusText').getBoundingClientRect().height,
+    }));
+    expect(metrics.docOverflow, `320px overflow in ${label}`).toBeLessThanOrEqual(1);
+    expect(metrics.statusHeight, `320px statusText <= 2 rows in ${label}`).toBeLessThanOrEqual(58);
+    await assertSingleLinePillsAndNoTrailingDot(page);
   }
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {

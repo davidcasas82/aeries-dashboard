@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import unittest
@@ -11,12 +12,11 @@ INDEX_HTML = (ROOT / "index.html").read_text(encoding="utf-8")
 def _extract_consts(source: str) -> str:
     lines = []
     for name in (
-        "SCRAPE_SCHEDULE_HOUR_PT",
-        "SCRAPE_SCHEDULE_MINUTE_PT",
+        "SCRAPE_SCHEDULE_UTC",
+        "SCRAPE_WINDOW_START_UTC",
         "SCRAPE_GRACE_MS",
-        "SCRAPE_EARLY_CUSHION_MS",
     ):
-        m = re.search(rf"const\s+{name}\s*=\s*[^;]+;", source)
+        m = re.search(rf"const\s+{name}\s*=\s*[\s\S]*?;", source)
         if not m:
             raise AssertionError(f"const {name} not found in index.html")
         lines.append(m.group(0))
@@ -52,26 +52,31 @@ def _extract_fn(source: str, name: str) -> str:
     raise AssertionError(f"unterminated function {name}")
 
 
-def _eval_freshness(data: dict, now_iso: str) -> dict:
+def _eval_freshness(data: dict, now_iso: str, student=None, tz: str | None = None) -> dict:
     snippet = "\n".join(
         [
             _extract_consts(INDEX_HTML),
             _extract_fn(INDEX_HTML, "esc"),
-            _extract_fn(INDEX_HTML, "pacificDateParts"),
-            _extract_fn(INDEX_HTML, "shiftCalendarDay"),
-            _extract_fn(INDEX_HTML, "pacificLocalWindowUtcMs"),
+            _extract_fn(INDEX_HTML, "utcScheduleDayBounds"),
             _extract_fn(INDEX_HTML, "missedScheduledScrapes"),
             _extract_fn(INDEX_HTML, "formatShortMonthDay"),
             _extract_fn(INDEX_HTML, "freshnessStatusView"),
-            f"const out = freshnessStatusView({json.dumps(data)}, new Date({json.dumps(now_iso)}));",
+            (
+                f"const out = freshnessStatusView({json.dumps(data)}, "
+                f"new Date({json.dumps(now_iso)}), {json.dumps(student)});"
+            ),
             "console.log(JSON.stringify(out));",
         ]
     )
+    env = dict(os.environ)
+    if tz is not None:
+        env["TZ"] = tz
     proc = subprocess.run(
         ["node", "-e", snippet],
         capture_output=True,
         text=True,
         check=True,
+        env=env,
     )
     return json.loads(proc.stdout.strip())
 
@@ -80,27 +85,45 @@ class FreshnessStatusViewTests(unittest.TestCase):
     def test_single_header_freshness_line_reused(self):
         self.assertEqual(INDEX_HTML.count('id="statusLine"'), 1)
         self.assertNotIn('id="staleBanner"', INDEX_HTML)
+        self.assertIn("SCRAPE_SCHEDULE_UTC", INDEX_HTML)
+
+    def test_first_run_worked_second_failed_is_fresh_winter_and_summer(self):
+        # Winter (PST, -8): 09:07 UTC = 1:07 AM PT worked, 09:22 UTC failed; viewing at 11:05 UTC (3:05 AM PT)
+        winter = _eval_freshness(
+            {"last_updated": "2026-12-14T09:08:00Z", "summer_break": False},
+            "2026-12-14T11:05:00Z",
+        )
+        self.assertEqual(winter["state"], "fresh")
+        self.assertEqual(winter["lineClass"], "status fresh")
+        self.assertIn("Aeries updated today, 1:08 AM PT", winter["text"])
+
+        # Summer (PDT, -7): 09:07 UTC = 2:07 AM PT worked, 09:22 UTC failed; viewing at 11:05 UTC (4:05 AM PT)
+        summer = _eval_freshness(
+            {"last_updated": "2026-05-14T09:08:00Z", "summer_break": False},
+            "2026-05-14T11:05:00Z",
+        )
+        self.assertEqual(summer["state"], "fresh")
+        self.assertIn("Aeries updated today, 2:08 AM PT", summer["text"])
 
     def test_930pm_same_day_is_fresh(self):
-        # Scrape succeeded at 1:25 AM PST (09:25Z); viewing at 9:30 PM PST (next day 05:30Z) -> >20h old, still fresh!
+        # Scrape succeeded at 09:25 UTC (1:25 AM PST); viewing at 9:30 PM PST (next UTC day 05:30Z) -> fresh!
         out = _eval_freshness(
             {"last_updated": "2026-12-14T09:25:00Z", "summer_break": False},
             "2026-12-15T05:30:00Z",
         )
         self.assertEqual(out["state"], "fresh")
-        self.assertEqual(out["lineClass"], "status fresh")
         self.assertIn("Aeries updated today, 1:25 AM PT", out["text"])
 
-    def test_230am_inside_grace_window_is_still_fresh(self):
-        # Yesterday's 1:25 AM PST scrape; now is 2:30 AM PST (before 2:52 AM grace deadline) -> fresh
+    def test_inside_grace_window_is_still_fresh(self):
+        # Yesterday 09:25Z; now is 10:40Z (before 09:22 + 90m = 10:52Z grace deadline) -> fresh
         out = _eval_freshness(
             {"last_updated": "2026-12-13T09:25:00Z", "summer_break": False},
-            "2026-12-14T10:30:00Z",
+            "2026-12-14T10:40:00Z",
         )
         self.assertEqual(out["state"], "fresh")
 
-    def test_300am_after_missed_scrape_is_stale(self):
-        # Yesterday's 1:25 AM PST scrape; today's 1:22 AM PST scrape missed; now is 3:00 AM PST (past 2:52 AM grace)
+    def test_both_runs_failed_is_stale(self):
+        # Yesterday 09:25Z; both 09:07Z and 09:22Z failed today; now is 11:00Z (past 10:52Z grace)
         out = _eval_freshness(
             {"last_updated": "2026-12-13T09:25:00Z", "summer_break": False},
             "2026-12-14T11:00:00Z",
@@ -108,24 +131,11 @@ class FreshnessStatusViewTests(unittest.TestCase):
         self.assertEqual(out["state"], "stale")
         self.assertEqual(out["lineClass"], "status stale")
         self.assertEqual(out["dotClass"], "dot warn")
-        self.assertIn("Overnight check missed", out["text"])
-        self.assertIn("Aeries updated Dec 13, 1:25 AM PT", out["text"])
+        self.assertEqual(out["text"], "Missed last night · updated Dec 13")
+        self.assertIn("Overnight check missed", out["detail"])
+        self.assertIn("Dec 13, 1:25 AM PT", out["detail"])
 
-    def test_weekend_with_no_grade_changes_but_scrapes_running_is_fresh(self):
-        # Friday Aeries update time, but Sunday 1:24 AM PST scrape completed cleanly -> fresh, label shows Aeries time
-        out = _eval_freshness(
-            {
-                "last_updated": "2026-12-11T23:15:00Z",  # Fri Dec 11, 3:15 PM PST
-                "last_scraped": "2026-12-13T09:24:00Z",  # Sun Dec 13, 1:24 AM PST
-                "summer_break": False,
-            },
-            "2026-12-14T02:00:00Z",  # Sun Dec 13, 6:00 PM PST
-        )
-        self.assertEqual(out["state"], "fresh")
-        self.assertIn("Aeries updated Dec 11, 3:15 PM PT", out["text"])
-
-    def test_two_missed_scrapes_is_very_stale(self):
-        # Last scrape Dec 12 1:25 AM PST; missed Dec 13 and Dec 14; now is Dec 14 3:00 AM PST
+    def test_two_nights_missed_is_very_stale(self):
         out = _eval_freshness(
             {"last_updated": "2026-12-12T09:25:00Z", "summer_break": False},
             "2026-12-14T11:00:00Z",
@@ -133,99 +143,79 @@ class FreshnessStatusViewTests(unittest.TestCase):
         self.assertEqual(out["state"], "very-stale")
         self.assertEqual(out["lineClass"], "status very-stale")
         self.assertEqual(out["dotClass"], "dot err")
-        self.assertIn("Not updated since Dec 12, 1:25 AM PT", out["text"])
-        self.assertIn("overnight check missed", out["text"])
+        self.assertEqual(out["text"], "Not updated since Dec 12")
+        self.assertIn("Not updated since Dec 12, 1:25 AM PT", out["detail"])
 
-    def test_dst_spring_forward_edge(self):
-        # 2026-03-08: clocks jump 2:00 AM PST -> 3:00 AM PDT.
-        # 1:22 AM PST = 09:22Z; +90m grace = 10:52Z = 3:52 AM PDT.
-        # 1. Scrape missed on Mar 8; at 3:30 AM PDT (10:30Z, 68m after 1:22 AM PST) -> still fresh (in grace)
-        in_grace = _eval_freshness(
-            {"last_updated": "2026-03-07T09:25:00Z", "summer_break": False},
-            "2026-03-08T10:30:00Z",
-        )
-        self.assertEqual(in_grace["state"], "fresh")
-
-        # 2. At 4:00 AM PDT (11:00Z, 98m after 1:22 AM PST) -> stale
-        after_grace = _eval_freshness(
-            {"last_updated": "2026-03-07T09:25:00Z", "summer_break": False},
-            "2026-03-08T11:00:00Z",
-        )
-        self.assertEqual(after_grace["state"], "stale")
-
-        # 3. Scrape succeeded at 1:25 AM PST on Mar 8; at 9:30 PM PDT (Mar 9 04:30Z) -> fresh
-        same_evening = _eval_freshness(
-            {"last_updated": "2026-03-08T09:25:00Z", "summer_break": False},
-            "2026-03-09T04:30:00Z",
-        )
-        self.assertEqual(same_evening["state"], "fresh")
-
-    def test_dst_fall_back_edge(self):
-        # 2026-11-01: 1:00-1:59 AM occurs twice (PDT 08:xxZ, then PST 09:xxZ).
-        # 1. Scrape ran during first 1:22 AM (PDT, 08:25Z); at 3:00 AM PST (11:00Z) -> fresh
-        first_occ = _eval_freshness(
-            {"last_updated": "2026-11-01T08:25:00Z", "summer_break": False},
-            "2026-11-01T11:00:00Z",
-        )
-        self.assertEqual(first_occ["state"], "fresh")
-
-        # 2. Scrape missed on Nov 1; at 2:30 AM PST (10:30Z, inside 90m grace of 1:22 AM PST) -> still fresh
-        in_grace = _eval_freshness(
-            {"last_updated": "2026-10-31T08:25:00Z", "summer_break": False},
-            "2026-11-01T10:30:00Z",
-        )
-        self.assertEqual(in_grace["state"], "fresh")
-
-        # 3. At 3:00 AM PST (11:00Z, past 2:52 AM PST grace) -> stale
-        after_grace = _eval_freshness(
-            {"last_updated": "2026-10-31T08:25:00Z", "summer_break": False},
-            "2026-11-01T11:00:00Z",
-        )
-        self.assertEqual(after_grace["state"], "stale")
-
-    def test_summer_break_is_honest_and_never_stale(self):
+    def test_weekend_with_no_grade_changes_but_scrapes_running_is_fresh(self):
         out = _eval_freshness(
+            {
+                "last_updated": "2026-12-11T23:15:00Z",  # Fri Dec 11, 3:15 PM PST
+                "last_scraped": "2026-12-13T09:08:00Z",  # Sun Dec 13, 09:08 UTC
+                "summer_break": False,
+            },
+            "2026-12-14T02:00:00Z",  # Sun Dec 13, 6:00 PM PST
+        )
+        self.assertEqual(out["state"], "fresh")
+        self.assertIn("Aeries updated Dec 11, 3:15 PM PT", out["text"])
+
+    def test_result_does_not_change_with_browser_timezone(self):
+        data = {"last_updated": "2026-12-13T09:25:00Z", "summer_break": False}
+        now_iso = "2026-12-14T11:00:00Z"
+        results = [
+            _eval_freshness(data, now_iso, tz=tz)
+            for tz in ("UTC", "America/Los_Angeles", "America/New_York", "Asia/Tokyo")
+        ]
+        for res in results:
+            self.assertEqual(res["state"], "stale")
+            self.assertEqual(res["text"], "Missed last night · updated Dec 13")
+            self.assertEqual(res["detail"], results[0]["detail"])
+
+    def test_per_student_freshness_kid_a_succeeds_kid_b_fails(self):
+        # Global last_updated reflects Kid A's successful run at 09:08Z;
+        # Kid B failed and kept yesterday's 09:24Z last_scraped.
+        data = {
+            "last_updated": "2026-12-14T09:08:00Z",
+            "summer_break": False,
+        }
+        kid_a = {"sn": "1001", "name": "Student 1", "last_scraped": "2026-12-14T09:08:00Z"}
+        kid_b = {"sn": "1002", "name": "Student 2", "last_scraped": "2026-12-13T09:24:00Z"}
+        now_iso = "2026-12-14T15:00:00Z"
+
+        out_a = _eval_freshness(data, now_iso, student=kid_a)
+        out_b = _eval_freshness(data, now_iso, student=kid_b)
+
+        self.assertEqual(out_a["state"], "fresh")
+        self.assertIn("today, 1:08 AM PT", out_a["text"])
+        self.assertEqual(out_b["state"], "stale")
+        self.assertEqual(out_b["text"], "Missed last night · updated Dec 13")
+
+    def test_summer_and_no_school_states(self):
+        summer = _eval_freshness(
             {
                 "last_updated": "2026-06-05T20:00:00Z",
                 "summer_break": True,
-                "school_session": {
-                    "active": False,
-                    "last_day": "2026-06-05",
-                    "next_first_day": "2026-08-18",
-                },
+                "school_session": {"active": False, "next_first_day": "2026-08-18"},
             },
             "2026-07-01T18:00:00Z",
         )
-        self.assertEqual(out["state"], "summer")
-        self.assertEqual(out["lineClass"], "status paused")
-        self.assertIn("Summer break", out["text"])
-        self.assertIn("resumes Aug 18", out["text"])
-        self.assertIn("updated Jun 5", out["text"])
-        self.assertNotIn("missed", out["text"].lower())
+        self.assertEqual(summer["state"], "summer")
+        self.assertEqual(summer["text"], "Summer break · back Aug 18")
 
-    def test_no_school_pause_when_session_inactive(self):
-        out = _eval_freshness(
+        no_school = _eval_freshness(
             {
                 "last_updated": "2026-12-19T20:00:00Z",
                 "summer_break": False,
-                "school_session": {
-                    "active": False,
-                    "reason": "Winter recess",
-                    "next_first_day": "2027-01-05",
-                },
+                "school_session": {"active": False, "next_first_day": "2027-01-05"},
             },
             "2026-12-26T18:00:00Z",
         )
-        self.assertEqual(out["state"], "no-school")
-        self.assertEqual(out["lineClass"], "status paused")
-        self.assertIn("No school", out["text"])
-        self.assertIn("resumes Jan 5", out["text"])
-        self.assertIn("updated Dec 19", out["text"])
+        self.assertEqual(no_school["state"], "no-school")
+        self.assertEqual(no_school["text"], "No school · back Jan 5")
 
     def test_missing_timestamp_in_session(self):
         out = _eval_freshness({"summer_break": False}, "2026-12-14T18:00:00Z")
         self.assertEqual(out["state"], "unknown")
-        self.assertIn("Aeries update time unavailable", out["text"])
+        self.assertEqual(out["text"], "Update time unavailable")
 
 
 if __name__ == "__main__":

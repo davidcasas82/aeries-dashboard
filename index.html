@@ -2533,75 +2533,49 @@
             return row && row.was_now && row.was_now.text ? row.was_now : null;
         }
 
-        const SCRAPE_SCHEDULE_HOUR_PT = 1;
-        const SCRAPE_SCHEDULE_MINUTE_PT = 22;
+        const SCRAPE_SCHEDULE_UTC = [
+            { hour: 9, minute: 7 },
+            { hour: 9, minute: 22 },
+        ];
+        const SCRAPE_WINDOW_START_UTC = { hour: 9, minute: 0 };
         const SCRAPE_GRACE_MS = 90 * 60 * 1000;
-        const SCRAPE_EARLY_CUSHION_MS = 10 * 60 * 1000;
 
-        function pacificDateParts(date) {
-            const fmt = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'America/Los_Angeles',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false,
-            });
-            const parts = {};
-            for (const p of fmt.formatToParts(date)) {
-                if (p.type !== 'literal') parts[p.type] = Number(p.value);
-            }
+        function utcScheduleDayBounds(year, month, day) {
+            const windowStart = Date.UTC(
+                year,
+                month,
+                day,
+                SCRAPE_WINDOW_START_UTC.hour,
+                SCRAPE_WINDOW_START_UTC.minute,
+                0,
+                0
+            );
+            const lastScheduled = SCRAPE_SCHEDULE_UTC.reduce((maxMs, slot) => {
+                const ms = Date.UTC(year, month, day, slot.hour, slot.minute, 0, 0);
+                return ms > maxMs ? ms : maxMs;
+            }, windowStart);
             return {
-                year: parts.year,
-                month: parts.month,
-                day: parts.day,
-                hour: parts.hour === 24 ? 0 : parts.hour,
-                minute: parts.minute,
-                second: parts.second,
+                windowStart,
+                graceDeadline: lastScheduled + SCRAPE_GRACE_MS,
             };
-        }
-
-        function shiftCalendarDay(year, month, day, deltaDays) {
-            const d = new Date(Date.UTC(year, month - 1, day + deltaDays, 12, 0, 0));
-            return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
-        }
-
-        function pacificLocalWindowUtcMs(year, month, day, hour, minute) {
-            const matches = [];
-            for (const offsetHours of [7, 8]) {
-                const cand = Date.UTC(year, month - 1, day, hour + offsetHours, minute, 0, 0);
-                const p = pacificDateParts(new Date(cand));
-                if (p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute) {
-                    matches.push(cand);
-                }
-            }
-            if (matches.length) {
-                matches.sort((a, b) => a - b);
-                return { earliest: matches[0], latest: matches[matches.length - 1] };
-            }
-            const fallback = Date.UTC(year, month - 1, day, hour + 8, minute, 0, 0);
-            return { earliest: fallback, latest: fallback };
         }
 
         function missedScheduledScrapes(scrapedDate, now = new Date()) {
             const nowMs = now.getTime();
             const scrapedMs = scrapedDate.getTime();
-            const today = pacificDateParts(now);
-            const day0 = { year: today.year, month: today.month, day: today.day };
-            const day1 = shiftCalendarDay(day0.year, day0.month, day0.day, -1);
-            const day2 = shiftCalendarDay(day0.year, day0.month, day0.day, -2);
+            const y = now.getUTCFullYear();
+            const m = now.getUTCMonth();
+            const d = now.getUTCDate();
 
-            const w0 = pacificLocalWindowUtcMs(day0.year, day0.month, day0.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
-            const w1 = pacificLocalWindowUtcMs(day1.year, day1.month, day1.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
-            const w2 = pacificLocalWindowUtcMs(day2.year, day2.month, day2.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
+            const day0 = utcScheduleDayBounds(y, m, d);
+            const day1 = utcScheduleDayBounds(y, m, d - 1);
+            const day2 = utcScheduleDayBounds(y, m, d - 2);
 
-            const latestDue = nowMs >= (w0.latest + SCRAPE_GRACE_MS) ? w0 : w1;
-            const prevDue = latestDue === w0 ? w1 : w2;
+            const latestDue = nowMs >= day0.graceDeadline ? day0 : day1;
+            const prevDue = latestDue === day0 ? day1 : day2;
 
-            if (scrapedMs >= latestDue.earliest - SCRAPE_EARLY_CUSHION_MS) return 0;
-            if (scrapedMs >= prevDue.earliest - SCRAPE_EARLY_CUSHION_MS) return 1;
+            if (scrapedMs >= latestDue.windowStart) return 0;
+            if (scrapedMs >= prevDue.windowStart) return 1;
             return 2;
         }
 
@@ -2612,7 +2586,7 @@
             return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         }
 
-        function freshnessStatusView(data, now = new Date()) {
+        function freshnessStatusView(data, now = new Date(), student = null) {
             if (!data || typeof data !== 'object') {
                 return {
                     state: 'loading',
@@ -2620,6 +2594,7 @@
                     dotClass: 'dot',
                     html: 'Loading grades…',
                     text: 'Loading grades…',
+                    detail: 'Loading grades…',
                 };
             }
             const sess = data.school_session || {};
@@ -2633,8 +2608,10 @@
                 const d = new Date(raw);
                 return Number.isNaN(d.getTime()) ? null : d;
             };
-            const labelDate = parseStamp(data.last_updated || data.last_scraped || data.scraped_at);
-            const scrapeDate = parseStamp(data.last_scraped || data.scraped_at || data.last_updated);
+            const studentScrape = student && (student.last_scraped || student.scraped_at || student.last_updated);
+            const studentLabel = student && (student.last_updated || student.last_scraped || student.scraped_at);
+            const scrapeDate = parseStamp(studentScrape || data.last_scraped || data.scraped_at || data.last_updated);
+            const labelDate = parseStamp(studentLabel || data.last_updated || data.last_scraped || data.scraped_at);
 
             let isToday = false;
             let dateStr = '';
@@ -2648,25 +2625,19 @@
             if (paused) {
                 const label = summer ? 'Summer break' : 'No school';
                 const resumeStr = formatShortMonthDay(sess.next_first_day);
-                const htmlParts = [label];
-                const textParts = [label];
-                if (resumeStr) {
-                    htmlParts.push(`resumes <span class="nowrap">${esc(resumeStr)}</span>`);
-                    textParts.push(`resumes ${resumeStr}`);
-                } else {
-                    htmlParts.push('grades paused');
-                    textParts.push('grades paused');
-                }
-                if (dateStr) {
-                    htmlParts.push(`updated <span class="nowrap">${esc(dateStr)}</span>`);
-                    textParts.push(`updated ${dateStr}`);
-                }
+                const shortText = resumeStr ? `${label} · back ${resumeStr}` : `${label} · grades paused`;
+                const shortHtml = resumeStr
+                    ? `${label} · <span class="nowrap">back ${esc(resumeStr)}</span>`
+                    : `${label} · <span class="nowrap">grades paused</span>`;
+                const desktopExtra = dateStr ? `<span class="status-detail"> · updated <span class="nowrap">${esc(dateStr)}</span></span>` : '';
+                const detail = dateStr ? `${shortText} · last updated ${dateStr}` : shortText;
                 return {
                     state: summer ? 'summer' : 'no-school',
                     lineClass: 'status paused',
                     dotClass: 'dot paused',
-                    html: htmlParts.join(' · '),
-                    text: textParts.join(' · '),
+                    html: `${shortHtml}${desktopExtra}`,
+                    text: shortText,
+                    detail,
                 };
             }
 
@@ -2675,30 +2646,33 @@
                     state: 'unknown',
                     lineClass: 'status',
                     dotClass: 'dot paused',
-                    html: 'Aeries update time unavailable',
-                    text: 'Aeries update time unavailable',
+                    html: 'Update time unavailable',
+                    text: 'Update time unavailable',
+                    detail: 'Aeries update time unavailable',
                 };
             }
 
             const missed = missedScheduledScrapes(scrapeDate, now);
             if (missed >= 2) {
-                const when = `${dateStr}, ${timeStr} PT`;
+                const fullWhen = `${dateStr}, ${timeStr} PT`;
                 return {
                     state: 'very-stale',
                     lineClass: 'status very-stale',
                     dotClass: 'dot err',
-                    html: `Not updated since <span class="nowrap">${esc(when)}</span> · overnight check missed`,
-                    text: `Not updated since ${when} · overnight check missed`,
+                    html: `Not updated since <span class="nowrap">${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT · overnight check missed</span>`,
+                    text: `Not updated since ${dateStr}`,
+                    detail: `Not updated since ${fullWhen} · overnight check missed`,
                 };
             }
             if (missed === 1) {
-                const when = `${dateStr}, ${timeStr} PT`;
+                const fullWhen = `${dateStr}, ${timeStr} PT`;
                 return {
                     state: 'stale',
                     lineClass: 'status stale',
                     dotClass: 'dot warn',
-                    html: `Overnight check missed · Aeries updated <span class="nowrap">${esc(when)}</span>`,
-                    text: `Overnight check missed · Aeries updated ${when}`,
+                    html: `Missed last night · <span class="nowrap">updated ${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT</span>`,
+                    text: `Missed last night · updated ${dateStr}`,
+                    detail: `Overnight check missed · Aeries updated ${fullWhen}`,
                 };
             }
             const when = isToday ? `today, ${timeStr} PT` : `${dateStr}, ${timeStr} PT`;
@@ -2708,6 +2682,7 @@
                 dotClass: 'dot',
                 html: `Aeries updated <span class="nowrap">${esc(when)}</span>`,
                 text: `Aeries updated ${when}`,
+                detail: `Aeries updated ${when}`,
             };
         }
 
@@ -2716,10 +2691,14 @@
             const textElNode = document.getElementById('statusText');
             const dot = document.getElementById('statusDot');
             if (!textElNode || !currentData) return;
-            const view = freshnessStatusView(currentData, new Date());
+            const activeStudent = (currentData.students && currentData.students[activeStudentIndex]) || null;
+            const view = freshnessStatusView(currentData, new Date(), activeStudent);
             if (lineEl) {
                 lineEl.className = view.lineClass;
                 lineEl.dataset.freshness = view.state;
+                const detail = view.detail || view.text || '';
+                lineEl.title = detail;
+                lineEl.setAttribute('aria-label', detail);
             }
             if (dot) {
                 dot.className = view.dotClass;
@@ -3410,7 +3389,7 @@
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub-row">
                                 <span class="ai-sub">${esc(it.class_name)}</span>
-                                ${weightHtml ? `<span class="meta-sep" aria-hidden="true">·</span>${weightHtml}` : ''}
+                                ${weightHtml}
                             </span>
                             ${tagsHtml}
                         </span>
@@ -3515,7 +3494,6 @@
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub-row">
                                 <span class="ai-sub">${esc(it.class_name)}</span>
-                                ${(outcomeText || impactHtml || weightText || lateHtml) ? '<span class="meta-sep" aria-hidden="true">·</span>' : ''}
                                 ${outcomeText ? `<span class="done-outcome ${tone}">${esc(outcomeText)}</span>` : ''}
                                 ${impactHtml}
                                 ${weightText ? `<span class="weight-pill">${esc(weightText)}</span>` : ''}
@@ -3857,12 +3835,11 @@
                         const pills = [];
                         if (t.missing) pills.push(`<span class="help-miss-pill"><span class="nowrap">${esc(t.missing)} missing</span></span>`);
                         if (t.low) pills.push(`<span class="weight-pill"><span class="nowrap">${esc(t.low)} low&#8209;scored</span></span>`);
-                        const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                         return `<li class="help-topic-row">
                             <span class="score-pill ${tone}">${esc(badgeText)}</span>
                             <span>
                                 <span class="ai-title">${esc(t.topic)}</span>
-                                <span class="ai-sub-row"><span class="ai-sub">${esc(t.course)}</span>${sep}${pills.join('')}</span>
+                                <span class="ai-sub-row"><span class="ai-sub">${esc(t.course)}</span>${pills.join('')}</span>
                             </span>
                         </li>`;
                     }).join('')}</ul>`
@@ -3873,7 +3850,6 @@
                     const pills = [];
                     if (it.points_possible) pills.push(`<span class="weight-pill">${esc(it.points_possible)} pts</span>`);
                     if (it.topic) pills.push(`<span class="work-tag done-topic">${esc(it.topic)}</span>`);
-                    const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                     return `<li>
                         <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
                             <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow || 'DUE')}</span><span class="dt-day">${esc(tile.day || '—')}</span></span>
@@ -3882,7 +3858,7 @@
                                 <span class="ai-title">${esc(it.title)}</span>
                                 <span class="ai-sub-row">
                                     <span class="ai-sub">${esc(it.class_name)}</span>
-                                    ${sep}${pills.join('')}
+                                    ${pills.join('')}
                                 </span>
                             </span>
                             ${chevronSvg()}
@@ -3901,7 +3877,6 @@
                     if (outcomeText) pills.push(`<span class="done-outcome ${tone}">${esc(outcomeText)}</span>`);
                     if (impact) pills.push(`<span class="done-impact ${esc(impact.direction || '')}">${impact.direction === 'up' ? '↑' : '↓'} ${esc(impact.points)}</span>`);
                     if (it.topic) pills.push(`<span class="work-tag done-topic">${esc(it.topic)}</span>`);
-                    const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                     return `<li>
                         <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
                             <span class="score-pill ${tone}">${esc(scoreText)}</span>
@@ -3909,7 +3884,7 @@
                                 <span class="ai-title">${esc(it.title)}</span>
                                 <span class="ai-sub-row">
                                     <span class="ai-sub">${esc(it.class_name)}</span>
-                                    ${sep}${pills.join('')}
+                                    ${pills.join('')}
                                 </span>
                             </span>
                             ${chevronSvg()}
@@ -4048,6 +4023,7 @@
                 btn.setAttribute('aria-selected', on ? 'true' : 'false');
             });
             rememberStudent(index);
+            renderStatusLine();
             renderActiveView({ scrollTop: true });
         }
 
@@ -4267,6 +4243,7 @@
 
             if (activeStudentIndex >= data.students.length) activeStudentIndex = 0;
             rememberStudent(activeStudentIndex);
+            renderStatusLine();
             renderActiveView();
             stampFrameLinks(document);
         }
