@@ -547,59 +547,6 @@
             return `left:${pct}%;transform:translateX(-50%)`;
         }
 
-        function renderYearChip(key, value, soft) {
-            return `<span class="year-chip${soft ? ' soft' : ''}">`
-                + `<span class="year-chip-dot" aria-hidden="true"></span>`
-                + `<span class="year-chip-k">${esc(key)}</span>`
-                + `<span class="year-chip-v">${esc(value)}</span>`
-                + `</span>`;
-        }
-
-        function renderYearProgress() {
-            const host = document.getElementById('yearProgress');
-            if (!host) return;
-            const hide = () => {
-                host.hidden = true;
-                host.innerHTML = '';
-                host.removeAttribute('aria-label');
-                syncTopBarHeight();
-            };
-            if (isSummerMode()) {
-                hide();
-                return;
-            }
-            const facts = yearProgressFactsFromSession((currentData && currentData.school_session) || {});
-            if (!facts) {
-                hide();
-                return;
-            }
-            const chips = [];
-            if (facts.quarter != null && facts.quarterDaysLeft != null) {
-                chips.push(renderYearChip(facts.quarter, daysLeftCopy(facts.quarterDaysLeft)));
-            }
-            chips.push(renderYearChip('Year', daysLeftCopy(facts.yearDaysLeft)));
-            chips.push(renderYearChip('Day', `${facts.dayOfYear} of year`, true));
-            const ticks = (facts.ticks || []).map(tick =>
-                `<span class="year-tick" style="${tickLabelStyle(tick.pct)}">${esc(tick.label)}</span>`
-            ).join('');
-            const pct = facts.progressPct;
-            const aria = facts.quarter
-                ? `${facts.quarter} ${daysLeftCopy(facts.quarterDaysLeft)}; year ${daysLeftCopy(facts.yearDaysLeft)}; day ${facts.dayOfYear} of the school year`
-                : `Year ${daysLeftCopy(facts.yearDaysLeft)}; day ${facts.dayOfYear} of the school year`;
-            host.hidden = false;
-            host.setAttribute('aria-label', aria);
-            host.innerHTML = `
-                <div class="year-progress-chips">${chips.join('')}</div>
-                <div class="year-progress-track-wrap">
-                    <div class="year-progress-track" role="img" aria-hidden="true">
-                        <div class="year-progress-fill" style="width:${pct}%"></div>
-                        <div class="year-progress-now" style="left:${pct}%"></div>
-                    </div>
-                    ${ticks}
-                </div>`;
-            syncTopBarHeight();
-        }
-
         const WEEK_BUCKET_ORDER = [
             'Earlier', '2 weeks ago', 'Last week', 'This week', 'Next week', 'In 2 weeks', 'Later',
         ];
@@ -1160,11 +1107,11 @@
                 ? `Grades resume after first day — ${resume}`
                 : 'Grades resume on the first instructional day.';
             return `
-                <div class="empty-term-card">
+                <section class="card empty-term-card" aria-label="School year ended">
                     <h3>School year ended</h3>
-                    <p>${lastLine}The parent portal isn’t listing current classes or missing work while school is out.</p>
-                    <div class="resume">${resumeLine}</div>
-                </div>`;
+                    <p>${esc(lastLine)}The parent portal isn’t listing current classes or missing work while school is out.</p>
+                    <div class="resume">${esc(resumeLine)}</div>
+                </section>`;
         }
 
         function dedupeStudentClasses(classes) {
@@ -2194,23 +2141,6 @@
             }
         }
 
-        function applyWasNow() {
-            if (!currentData) return;
-            document.querySelectorAll('.glance-was').forEach((el) => {
-                const dash = el.closest('.dashboard');
-                const idx = dash ? Number(String(dash.id || '').replace('dashboard-', '')) : -1;
-                const student = currentData.students && currentData.students[idx];
-                const block = progressDoc && student
-                    ? (progressDoc.students || []).find((row) => row.name === student.name)
-                    : null;
-                const course = block && (block.classes || []).find((row) => row.course === el.dataset.course);
-                const line = course && course.was_now;
-                el.textContent = line && line.text ? line.text : '';
-                el.className = 'glance-was' + (line && line.direction ? ' ' + line.direction : '');
-                el.hidden = !el.textContent;
-            });
-        }
-
         function localWriteUpFor(student, insights = localInsights) {
             const all = insights && insights.students;
             if (!all || typeof all !== 'object' || !student || student.sn == null) return null;
@@ -2635,37 +2565,88 @@
         }
 
         function renderStatusLine() {
+            const lineEl = document.getElementById('statusLine');
             const textElNode = document.getElementById('statusText');
             const dot = document.getElementById('statusDot');
             if (!textElNode || !currentData) return;
             const parts = [];
-            const term = currentData.school_session && currentData.school_session.term_label;
-            if (term) parts.push(term);
-            if (currentData.last_updated) {
-                const dt = new Date(currentData.last_updated);
-                if (!Number.isNaN(dt.getTime())) {
-                    const formatted = dt.toLocaleTimeString('en-US', {
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        timeZone: 'America/Los_Angeles',
-                    });
-                    parts.push(`Aeries updated ${formatted} PT`);
+            const summer = !!currentData.summer_break;
+            if (summer) {
+                parts.push('Summer break');
+            } else {
+                const sess = currentData.school_session || {};
+                const facts = yearProgressFactsFromSession(sess);
+                if (facts && facts.quarter != null && facts.quarterDaysLeft != null) {
+                    parts.push(`${facts.quarter} · ${daysLeftCopy(facts.quarterDaysLeft)}`);
+                } else if (sess.term_label) {
+                    parts.push(sess.term_label);
                 }
             }
-            if (currentData.summer_break) {
-                parts.unshift('Summer break');
-                if (dot) dot.className = 'dot warn';
-            } else if (dot) {
-                dot.className = 'dot';
+            let stale = false;
+            let veryStale = false;
+            if (currentData.last_updated) {
+                const updated = new Date(currentData.last_updated);
+                if (!Number.isNaN(updated.getTime())) {
+                    const opts = { timeZone: 'America/Los_Angeles' };
+                    const now = new Date();
+                    const isToday = updated.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
+                    const timeStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
+                    const ageH = (now - updated) / 3600000;
+                    stale = !summer && ageH > 20;
+                    veryStale = !summer && ageH > 44;
+                    const when = isToday
+                        ? `${timeStr} PT`
+                        : `${updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' })} ${timeStr} PT`;
+                    parts.push(veryStale ? `Not updated since ${when}` : `Aeries updated ${when}`);
+                }
             }
-            textElNode.textContent = parts.join(' · ') || 'Grades ready';
+            if (lineEl) {
+                lineEl.className = `status${veryStale ? ' very-stale' : (stale ? ' stale' : '')}`;
+            }
+            if (dot) {
+                dot.className = `dot${veryStale ? ' err' : (stale || summer ? ' warn' : '')}`;
+            }
+            textElNode.innerHTML = parts.length
+                ? parts.map(p => esc(p).replace(/(\d{1,2}:\d{2}\s*[AP]M\s*PT)/g, '<span class="nowrap">$1</span>')).join(' · ')
+                : 'Grades ready';
+        }
+
+        function sortItemsByDue(list) {
+            return [...list].sort((a, b) => {
+                const da = glanceParseDay(a.due_date || a.due_iso);
+                const db = glanceParseDay(b.due_date || b.due_iso);
+                const ta = da ? da.getTime() : 9e15;
+                const tb = db ? db.getTime() : 9e15;
+                if (ta !== tb) return ta - tb;
+                return String(a.title || '').localeCompare(String(b.title || ''));
+            });
+        }
+
+        function upcomingWorkBuckets(student) {
+            const items = studentWorkItems(student);
+            const missing = sortItemsByDue(items.filter(it => it.bucket === 'missing'));
+            const upcoming = sortItemsByDue(items.filter(it => it.bucket === 'upcoming'));
+            const waiting = sortItemsByDue(items.filter(it => it.bucket === 'waiting'));
+            const all = sortItemsByDue([...missing, ...upcoming, ...waiting]);
+            return { missing, upcoming, waiting, all };
+        }
+
+        function formatHumanDay(iso) {
+            const d = glanceParseDay(iso);
+            if (!d) return iso || '';
+            return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        }
+
+        function formatShortMonthDay(iso) {
+            const d = glanceParseDay(iso);
+            if (!d) return (iso || '').slice(5);
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         }
 
         function updateUpcomingBadge(student) {
             const badge = document.getElementById('upcomingBadge');
             if (!badge || !student) return;
-            const items = studentWorkItems(student);
-            const count = items.filter(it => it.bucket === 'missing' || it.bucket === 'upcoming').length;
+            const count = upcomingWorkBuckets(student).all.length;
             badge.textContent = String(count);
             badge.hidden = count === 0;
         }
@@ -2745,16 +2726,10 @@
             const g = buildGlance(withLocalWriteUp(cleanStudent), profiles);
             glanceStore[idx] = g;
 
-            const items = studentWorkItems(cleanStudent);
-            const missingItems = items.filter(it => it.bucket === 'missing');
-            const waitingItems = items.filter(it => it.bucket === 'waiting');
-            const upcomingItems = items
-                .filter(it => it.bucket === 'upcoming')
-                .sort((a, b) => {
-                    const da = glanceParseDay(a.due_date || a.due_iso);
-                    const db = glanceParseDay(b.due_date || b.due_iso);
-                    return (da ? da.getTime() : 9e15) - (db ? db.getTime() : 9e15);
-                });
+            const buckets = upcomingWorkBuckets(cleanStudent);
+            const missingItems = buckets.missing;
+            const waitingItems = buckets.waiting;
+            const upcomingItems = buckets.upcoming;
 
             const todayLabel = new Date().toLocaleDateString('en-US', {
                 weekday: 'long',
@@ -2769,18 +2744,19 @@
                 const dir = card.trend === 'up' || card.trend === 'down' ? card.trend : 'flat';
                 const trendLabel = String(card.trend_text || 'Steady').replace(/^(?:up|down)\s+/i, '');
                 const wasNow = wasNowFor(cleanStudent, card.course);
-                const wasHtml = wasNow
-                    ? `<span class="cc-was ${esc(wasNow.direction || '')}">${esc(wasNow.text)}</span>`
+                const wasText = wasNow && wasNow.text ? String(wasNow.text).replace(/->/g, '→') : '';
+                const wasHtml = wasText
+                    ? `<span class="cc-was ${esc(wasNow.direction || '')}">${esc(wasText)}</span>`
                     : '';
 
                 const classMissing = missingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
                 const classWaiting = waitingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
                 const classUpcoming = upcomingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
 
-                let firstBit = 'All work in';
-                if (classMissing > 0) firstBit = `<b>${classMissing} missing</b>`;
-                else if (classWaiting > 0) firstBit = `${classWaiting} waiting`;
-                const secondBit = `${classUpcoming} upcoming`;
+                let firstBit = '<span class="nowrap">All work in</span>';
+                if (classMissing > 0) firstBit = `<b class="nowrap">${classMissing} missing</b>`;
+                else if (classWaiting > 0) firstBit = `<span class="nowrap">${classWaiting} waiting</span>`;
+                const secondBit = `<span class="nowrap">${classUpcoming} upcoming</span>`;
                 const metaHtml = `<span class="cc-meta">${firstBit}<span class="sep"> · </span><br>${secondBit}</span>`;
 
                 return `<button type="button" class="class-card card ${tone}" data-glance="${esc(card.id)}" aria-label="Open detail for ${esc(card.course)}, ${esc(card.mark)}, ${esc(card.percent)}, ${esc(card.trend_text)}">
@@ -2794,10 +2770,12 @@
                     <span class="cc-body">
                         <h3>${esc(card.course)}</h3>
                         <span class="trend ${dir}">${trendSvg(dir)}${esc(trendLabel)}</span>
+                    </span>
+                    <span class="cc-pct">${pctDisplay}</span>
+                    <span class="cc-foot">
                         ${wasHtml}
                         ${metaHtml}
                     </span>
-                    <span class="cc-pct">${pctDisplay}</span>
                 </button>`;
             }).join('');
 
@@ -2812,7 +2790,7 @@
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub">${esc(it.class_name)} · Not turned in</span>
-                            <span class="ai-when missing">${tile.label ? `Was due ${esc(tile.label)}` : 'Missing'}</span>
+                            <span class="ai-when missing">${tile.label ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing'}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -2829,7 +2807,7 @@
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub">${esc(it.class_name)}${rel ? ` · ${esc(rel)}` : ''}</span>
-                            <span class="ai-when">${tile.label ? `Due ${esc(tile.label)}` : 'Upcoming'}</span>
+                            <span class="ai-when">${tile.label ? `Due <span class="nowrap">${esc(tile.label)}</span>` : 'Upcoming'}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -2854,21 +2832,43 @@
                 ? `<ul class="attn-list">${attnRows.join('')}</ul>`
                 : '<p class="empty-msg">All caught up. Nothing missing or due right away.</p>';
 
+            const sinceText = (cleanStudent.since_yesterday || '').trim();
+            const sinceHtml = sinceText
+                ? `<p class="since-yesterday">${esc(sinceText)}</p>`
+                : '';
+
+            const standingBody = (!profiles.length && isSummerMode())
+                ? renderEmptyTermCard()
+                : `<section class="classes" aria-label="Current standing">
+                        <div class="sec-head">
+                            <h2>Current standing</h2>
+                            <span class="sec-meta">Arrows: last 7 days</span>
+                        </div>
+                        <div class="class-grid">${cardsHtml || '<p class="empty-msg">No classes posted yet.</p>'}</div>
+                    </section>`;
+
+            const summerEmpty = !profiles.length && isSummerMode();
             const main = document.getElementById('mainContent');
+            if (summerEmpty) {
+                main.className = 'content single-col';
+                main.innerHTML = `
+                    <div class="page-head">
+                        <h1>Home</h1>
+                        <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                        ${sinceHtml}
+                    </div>
+                    ${renderEmptyTermCard()}`;
+                return;
+            }
             main.className = 'content';
             main.innerHTML = `
                 <div class="col-main">
                     <div class="page-head">
                         <h1>Home</h1>
                         <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                        ${sinceHtml}
                     </div>
-                    <section class="classes" aria-label="Current standing">
-                        <div class="sec-head">
-                            <h2>Current standing</h2>
-                            <span class="sec-meta">Arrows: last 7 days</span>
-                        </div>
-                        <div class="class-grid">${cardsHtml || '<p class="empty-msg">No classes posted yet.</p>'}</div>
-                    </section>
+                    ${standingBody}
                     <div id="homeNotesSlot"></div>
                     <section class="card keycard" aria-label="Grade colors">
                         <div class="sec-head"><h2>Grade colors</h2></div>
@@ -2904,11 +2904,7 @@
         }
 
         function renderUpcomingTab(student, idx) {
-            const items = studentWorkItems(student);
-            const missing = items.filter(it => it.bucket === 'missing');
-            const waiting = items.filter(it => it.bucket === 'waiting');
-            const upcoming = items.filter(it => it.bucket === 'upcoming');
-            const allActive = [...missing, ...upcoming, ...waiting];
+            const { missing, waiting, upcoming, all: allActive } = upcomingWorkBuckets(student);
 
             const filtered = upcomingFilter === 'missing' ? missing
                 : upcomingFilter === 'waiting' ? waiting
@@ -2940,7 +2936,7 @@
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub">${esc(subText)}</span>
-                            <span class="ai-when ${it.bucket === 'missing' ? 'missing' : it.bucket === 'waiting' ? 'wait' : ''}">${tile.label ? (it.bucket === 'missing' ? `Was due ${esc(tile.label)}` : `Due ${esc(tile.label)}`) : ''}</span>
+                            <span class="ai-when ${it.bucket === 'missing' ? 'missing' : it.bucket === 'waiting' ? 'wait' : ''}">${tile.label ? (it.bucket === 'missing' ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : `Due <span class="nowrap">${esc(tile.label)}</span>`) : ''}</span>
                             ${tagsHtml}
                         </span>
                         ${chevronSvg()}
@@ -2953,7 +2949,7 @@
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Upcoming</h1>
-                    <p>${esc(student.name)} · Full horizon</p>
+                    <p>${esc(student.name)} · Everything due this year</p>
                 </div>
                 <div class="filter-row" role="group" aria-label="Filter upcoming work">
                     <button type="button" class="pill-btn ${upcomingFilter === 'all' ? 'on' : ''}" data-up-filter="all">All (${allActive.length})</button>
@@ -3007,7 +3003,7 @@
                     <h1>Done</h1>
                     <p>${esc(student.name)} · Graded &amp; completed work</p>
                 </div>
-                <div class="filter-row" role="group" aria-label="Filter completed work by class">${filterPills}</div>
+                <div class="filter-row scroll-row" role="group" aria-label="Filter completed work by class">${filterPills}</div>
                 <section class="card section-card">
                     ${rowsHtml ? `<ul class="attn-list">${rowsHtml}</ul>` : '<p class="empty-msg">No graded work posted yet.</p>'}
                 </section>`;
@@ -3015,19 +3011,23 @@
 
         // ── Inline Progress & history (ported verbatim into Help tab) ─────────
         function spark(series) {
-            const vals = (series || []).map((point) => Number(point.pct)).filter((n) => !Number.isNaN(n));
-            if (vals.length < 2) return '';
+            const ptsData = (series || [])
+                .map((point) => ({ date: point.date || '', pct: Number(point.pct) }))
+                .filter((p) => !Number.isNaN(p.pct));
+            if (ptsData.length < 2) return '';
+            const vals = ptsData.map((p) => p.pct);
             let lo = Math.min(...vals), hi = Math.max(...vals);
             if (hi - lo < 4) { lo -= 2; hi += 2; }
-            const w = 118, h = 40, pad = 3;
-            const pts = vals.map((v, i) => {
-                const x = pad + (w - 2 * pad) * (i / (vals.length - 1));
-                const y = pad + (h - 2 * pad) * (1 - (v - lo) / (hi - lo));
-                return x.toFixed(1) + ',' + y.toFixed(1);
-            }).join(' ');
+            const w = 220, h = 48, pad = 6;
+            const coords = ptsData.map((p, i) => ({
+                x: pad + (w - 2 * pad) * (i / (ptsData.length - 1)),
+                y: pad + (h - 2 * pad) * (1 - (p.pct - lo) / (hi - lo)),
+            }));
+            const pts = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
             const color = vals[vals.length - 1] <= Math.max(...vals) - 8 ? '#c0211d'
                 : (vals[vals.length - 1] >= vals[0] + 3 ? '#12803a' : '#4338ca');
-            return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/></svg>`;
+            const dots = coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${color}" stroke="#ffffff" stroke-width="1.2"/>`).join('');
+            return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/>${dots}</svg>`;
         }
 
         function grade(letter, pct) {
@@ -3075,14 +3075,29 @@
                 `<article class="card prog-move-card"><div class="prog-move-course">${esc(item.course)}${badges(tags[item.course])}</div>${item.recent.map(moveBlock).join('')}</article>`
             ).join('') || '<p class="empty-msg">Nothing changed in the last 7 days.</p>';
             const trends = (student.classes || []).map((item) => {
-                const wasLine = item.was_now && item.was_now.text
-                    ? `<div class="prog-was ${esc(item.was_now.direction || '')}" style="font-size:var(--fs-meta);font-weight:700">${esc(item.was_now.text)}</div>`
+                const wasText = item.was_now && item.was_now.text ? String(item.was_now.text).replace(/->/g, '→') : '';
+                const wasLine = wasText
+                    ? `<div class="prog-was ${esc(item.was_now.direction || '')}" style="font-size:var(--fs-meta);font-weight:700"><span class="nowrap">${esc(wasText)}</span></div>`
+                    : '';
+                const series = item.series || [];
+                const fmtMd = (iso) => {
+                    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+                    if (!m) return String(iso || '').slice(5);
+                    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                    return `${months[Number(m[2]) - 1] || m[2]} ${Number(m[3])}`;
+                };
+                const firstDate = series.length ? fmtMd(series[0].date) : '';
+                const lastDate = series.length ? fmtMd(series[series.length - 1].date) : '';
+                const chartHtml = spark(series)
+                    ? `<div class="prog-trend-chart">${spark(series)}<div class="prog-axis"><span class="nowrap">${esc(firstDate)}</span><span class="nowrap">${esc(lastDate)}</span></div></div>`
                     : '';
                 return `<button type="button" class="card prog-trend${item.decline ? ' flag' : ''}" data-prog-course="${esc(item.course)}">
-                    <div class="name">${esc(item.course)}${badges(tags[item.course])}</div>
-                    <div class="grade prog-grades">${grade(item.letter, item.percent)}</div>
+                    <div class="prog-trend-top">
+                        <div class="name">${esc(item.course)}${badges(tags[item.course])}</div>
+                        <div class="grade prog-grades">${grade(item.letter, item.percent)}</div>
+                    </div>
                     <div class="note-line">${item.decline ? '<span class="prog-flag-tag">Multi-week decline</span>' : ''}${esc(item.note || '')}${wasLine}</div>
-                    ${spark(item.series)}
+                    ${chartHtml}
                 </button>`;
             }).join('');
             const earlier = (student.classes || []).filter((item) => (item.earlier || []).length).map((item) =>
@@ -3109,12 +3124,19 @@
             ).join('');
             const first = ((item.series || [])[0] || {}).date || '';
             const last = ((item.series || [])[(item.series || []).length - 1] || {}).date || '';
+            const fmtMd = (iso) => {
+                const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+                if (!m) return String(iso || '').slice(5);
+                const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                return `${months[Number(m[2]) - 1] || m[2]} ${Number(m[3])}`;
+            };
+            const wasText = item.was_now && item.was_now.text ? String(item.was_now.text).replace(/->/g, '→') : '';
             return `<button type="button" class="prog-back-btn" data-prog-back="1">← All progress</button>
                 <div class="sec-head"><h2>${esc(course)} ${badges(tags[course])}</h2><div class="prog-grades" style="font-size:1.8rem">${grade(item.letter, item.percent)}</div></div>
-                ${item.decline ? '<p class="prog-miss"><span class="prog-flag-tag">Multi-week decline</span> More than one two-week drop, and it has not come back.</p>' : ''}
-                ${item.was_now ? `<p class="prog-was ${esc(item.was_now.direction || '')}" style="font-weight:700">${esc(item.was_now.text)}</p>` : ''}
+                ${item.decline ? '<p class="prog-decline-note"><span class="prog-flag-tag">Multi-week decline</span> More than one two-week drop, and it has not come back.</p>' : ''}
+                ${wasText ? `<p class="prog-was ${esc(item.was_now.direction || '')}" style="font-weight:700"><span class="nowrap">${esc(wasText)}</span></p>` : ''}
                 <div class="card prog-chart-box">${spark(item.series)}
-                    <div class="prog-axis"><span>${esc(first.slice(5))}</span><span>${esc(last.slice(5))}</span></div>
+                    <div class="prog-axis"><span class="nowrap">${esc(fmtMd(first))}</span><span class="nowrap">${esc(fmtMd(last))}</span></div>
                 </div>
                 <p class="prog-range">Each line under a move is that item’s share of the class grade. Full shares exist only while the prior day’s scores were kept.</p>
                 <h3 class="prog-section-label">Move timeline</h3>
@@ -3132,22 +3154,39 @@
 
         function renderHelpTab(student) {
             const progRange = progressDoc && progressDoc.as_of
-                ? `Through ${progressDoc.as_of} · daily snapshots`
+                ? `Through <span class="nowrap">${esc(formatHumanDay(progressDoc.as_of))}</span> · daily snapshots`
                 : 'Daily snapshots';
             const progBody = progressDoc && Array.isArray(progressDoc.students) && progressDoc.students.length
                 ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
                 : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';
+
+            const facts = !isSummerMode()
+                ? yearProgressFactsFromSession((currentData && currentData.school_session) || {})
+                : null;
+            const yearCardHtml = facts
+                ? `<section class="card section-card" aria-label="School year progress">
+                    <div class="sec-head">
+                        <h2>School year</h2>
+                        <span class="sec-meta">Day ${esc(facts.dayOfYear)} of year</span>
+                    </div>
+                    <p class="prog-summary">${facts.quarter ? `${esc(facts.quarter)} · ${esc(daysLeftCopy(facts.quarterDaysLeft))} · ` : ''}Year · ${esc(daysLeftCopy(facts.yearDaysLeft))}</p>
+                    <div class="year-bar-track" role="img" aria-label="${esc(facts.progressPct)}% through the school year">
+                        <div class="year-bar-fill" style="width:${esc(facts.progressPct)}%"></div>
+                    </div>
+                </section>`
+                : '';
 
             const main = document.getElementById('mainContent');
             main.className = 'content single-col';
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Help &amp; Progress</h1>
-                    <p>${esc(student ? student.name : '')} · ${esc(progRange)}</p>
+                    <p>${esc(student ? student.name : '')} · ${progRange}</p>
                 </div>
                 <section class="progress-stack" id="inlineProgress" aria-label="Progress and history">
                     ${progBody}
                 </section>
+                ${yearCardHtml}
                 <section class="card keycard" aria-label="Grade colors">
                     <div class="sec-head"><h2>Grade colors</h2></div>
                     <div class="key">
@@ -3175,7 +3214,7 @@
             return renderGlance(student, idx, profiles);
         }
 
-        function renderActiveView() {
+        function renderActiveView(opts) {
             if (!currentData || !Array.isArray(currentData.students) || !currentData.students.length) return;
             const student = currentData.students[activeStudentIndex] || currentData.students[0];
             updateUpcomingBadge(student);
@@ -3189,8 +3228,10 @@
             else if (activeTab === 'upcoming') renderUpcomingTab(student, activeStudentIndex);
             else if (activeTab === 'done') renderDoneTab(student, activeStudentIndex);
             else renderHelpTab(student);
-            const scrollEl = document.getElementById('scrollArea');
-            if (scrollEl) scrollEl.scrollTop = 0;
+            if (opts && opts.scrollTop) {
+                const scrollEl = document.getElementById('scrollArea');
+                if (scrollEl) scrollEl.scrollTop = 0;
+            }
             stampFrameLinks(document);
         }
 
@@ -3199,7 +3240,7 @@
             if (opts && opts.filter) upcomingFilter = opts.filter;
             if (opts && typeof opts.course === 'string') progressCourse = opts.course;
             else if (tab !== 'help') progressCourse = '';
-            renderActiveView();
+            renderActiveView({ scrollTop: true });
         }
 
         function rememberStudent(index) {
@@ -3220,7 +3261,7 @@
                 btn.setAttribute('aria-selected', on ? 'true' : 'false');
             });
             rememberStudent(index);
-            renderActiveView();
+            renderActiveView({ scrollTop: true });
         }
 
         function setupGlanceDrawer() {

@@ -67,7 +67,7 @@ jobs:
               code=${out%% *}; loc=${out#* }
               if [ "$code" = "$2" ]; then
                 case "$2" in
-                  200) grep -qF -- "$3" body.txt && { echo "ok  $url $code"; return 0; } ;;
+                  200) grep -Eq -- "$3" body.txt && { echo "ok  $url $code"; return 0; } ;;
                   *) case "$loc" in "$3"*) echo "ok  $url $code -> access login"; return 0 ;; esac ;;
                 esac
               fi
@@ -75,4 +75,4 @@ jobs:
             done
             echo "::error::$url did not return $2 with the expected content"; return 1
           }
-          check '/' 200 'id="dashboards"'
+          check '/' 200 'id="(appShell|dashboards)"'

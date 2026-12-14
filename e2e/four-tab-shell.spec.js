@@ -179,7 +179,7 @@ const SYNTHETIC_PROGRESS = {
           percent: 84,
           note: 'Down from 91% in October.',
           decline: true,
-          was_now: { text: 'Was 87% -> now 84%', direction: 'down' },
+          was_now: { text: 'Was 87% → now 84%', direction: 'down' },
           series: [
             { date: '2026-09-18', pct: 92 },
             { date: '2026-10-16', pct: 90 },
@@ -222,7 +222,7 @@ const SYNTHETIC_PROGRESS = {
           percent: 91,
           note: 'Steady climb since November.',
           decline: false,
-          was_now: { text: 'Was 89.6% -> now 91%', direction: 'up' },
+          was_now: { text: 'Was 89.6% → now 91%', direction: 'up' },
           series: [
             { date: '2026-09-18', pct: 88 },
             { date: '2026-10-16', pct: 89 },
@@ -251,6 +251,33 @@ async function mountSyntheticRoutes(page) {
   await page.route('**/v1/docs/aeries/work', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) })
   );
+}
+
+async function assertMinFontSize(page, minPx) {
+  const offenders = await page.evaluate((min) => {
+    const out = [];
+    const root = document.getElementById('appShell');
+    if (!root) return out;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      const el = node.parentElement;
+      if (!el || seen.has(el)) continue;
+      seen.add(el);
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.display === 'none') continue;
+      const fs = parseFloat(style.fontSize);
+      if (fs < min - 0.01) {
+        out.push({ tag: el.tagName, cls: el.className, text: node.nodeValue.trim().slice(0, 40), fs });
+      }
+    }
+    return out;
+  }, minPx);
+  expect(offenders, `Elements with font-size < ${minPx}px`).toEqual([]);
 }
 
 const VIEWPORTS = [
@@ -303,46 +330,135 @@ for (const vp of VIEWPORTS) {
       expect(metrics.tabs.width).toBeGreaterThanOrEqual(vp.width - 2);
     }
 
-    // Verify Home features: 7-day arrows, was/now line, Grade notes with badges
+    // Verify Home features: 7-day arrows, was/now line with real →, Grade notes with badges
     await expect(page.locator('.class-card .trend').first()).toBeVisible();
-    await expect(page.locator('.cc-was', { hasText: 'Was 87% -> now 84%' })).toBeVisible();
+    await expect(page.locator('.cc-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.locator('.note .badge.risk', { hasText: 'Biggest risk' })).toBeVisible();
     await expect(page.locator('.note .badge.win', { hasText: 'Easiest win' })).toBeVisible();
+
+    if (!vp.desktop) {
+      await assertMinFontSize(page, 16);
+    }
 
     if (process.env.CAPTURE_ARTIFACTS === '1') {
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
       await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice3-home-${vp.name}.png`), fullPage: false });
     }
 
-    // Test Upcoming tab
+    // Test Upcoming tab: badge count === 'All' list count, plain subtitle, sorted by due date
+    const badgeCount = Number(await page.locator('#upcomingBadge').textContent());
     await page.locator('#tabNav [data-tab="upcoming"]').click();
     await expect(page.getByRole('heading', { name: 'Upcoming' })).toBeVisible();
+    await expect(page.getByText('Everything due this year')).toBeVisible();
     await expect(page.getByText('Problem Set 4.2')).toBeVisible();
+    await expect(page.locator('.pill-btn[data-up-filter="all"]')).toHaveText(`All (${badgeCount})`);
+    await expect(page.locator('#mainContent .attn-item')).toHaveCount(badgeCount);
+    if (!vp.desktop) {
+      await assertMinFontSize(page, 16);
+    }
 
-    // Test Done tab
+    // Test Done tab: horizontal single-row class filter pills
     await page.locator('#tabNav [data-tab="done"]').click();
     await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
+    await expect(page.locator('.filter-row.scroll-row')).toBeVisible();
     await expect(page.getByText('Quiz 3')).toBeVisible();
+    if (!vp.desktop) {
+      await assertMinFontSize(page, 16);
+    }
 
-    // Test Help tab -> ALL inline Progress features
+    // Test Help tab -> ALL inline Progress features + human date + sparkline points/labels
     await page.locator('#tabNav [data-tab="help"]').click();
     await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
-    await expect(page.locator('#inlineProgress svg.spark').first()).toBeVisible();
+    await expect(page.getByText('Through Sun, Dec 13')).toBeVisible();
+    await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-trend .prog-axis').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-flag-tag', { hasText: 'Multi-week decline' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'Quiz 3' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
-    await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% -> now 84%' })).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.getByText('Earlier moves')).toBeVisible();
+    if (!vp.desktop) {
+      await assertMinFontSize(page, 16);
+    }
+
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: true });
+    }
 
     // Drill into Physics class progress view
     await page.locator('#inlineProgress [data-prog-course="Physics"]').click();
     await expect(page.getByText('Move timeline')).toBeVisible();
-    await expect(page.locator('#inlineProgress svg.spark')).toBeVisible();
-
-    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: false });
-    }
+    await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });
 }
+
+test('stale/very-stale status warnings, since_yesterday, and summer-break empty term card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          last_updated: veryStaleDate,
+          students: [
+            { ...SYNTHETIC_LATEST.students[0], since_yesterday: 'Physics dropped 3.0 points after Quiz 3.' },
+          ],
+        },
+      }),
+    })
+  );
+  await page.route('**/v1/grades/insights', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ insights: { students: {} } }) })
+  );
+  await page.route('**/v1/docs/aeries/progress', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) })
+  );
+  await page.route('**/v1/docs/aeries/work', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) })
+  );
+
+  await page.goto('/');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+
+  await expect(page.locator('#statusLine')).toHaveClass(/very-stale/);
+  await expect(page.locator('#statusText')).toContainText('Not updated since');
+  await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
+  await assertMinFontSize(page, 16);
+
+  if (process.env.CAPTURE_ARTIFACTS === '1') {
+    fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-stale-header-phone-390x844.png'), fullPage: false });
+  }
+
+  // Summer break with no classes replaces Needs attention with "School year ended" card
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          last_updated: new Date().toISOString(),
+          summer_break: true,
+          school_session: { term_label: 'Summer', last_day: '2026-06-05', next_first_day: '2026-08-18' },
+          students: [{ sn: '1001', name: 'Student 1', classes: [], view: { classes: [] } }],
+        },
+      }),
+    })
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'School year ended' })).toBeVisible();
+  await expect(page.getByText(/Grades resume after first day/)).toBeVisible();
+  await expect(page.locator('.attn')).toHaveCount(0);
+  await expect(page.locator('#statusText')).not.toContainText('Summer break · Summer');
+  await assertMinFontSize(page, 16);
+
+  if (process.env.CAPTURE_ARTIFACTS === '1') {
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-summer-phone-390x844.png'), fullPage: false });
+  }
+});
