@@ -120,6 +120,7 @@ class LabelsAndTokensTests(unittest.TestCase):
             "function renderAssignmentList(",
             "function renderStudent(",
             "function renderGlance(",
+            "function glanceBindProseCarets(",
             "function setupTonightSticky(",
             "function setupClassCards(",
             'id="tonightSticky"',

@@ -206,7 +206,7 @@ const SYNTHETIC_PROGRESS = {
               to_letter: 'B',
               to_percent: 84,
               impacts: [
-                { title: 'Quiz 3', score: '31/50', direction: 'down', points: '3.0 pts' },
+                { title: 'Quiz 3', score: '31/50', direction: 'down', points: '3.0' },
               ],
             },
           ],
@@ -219,7 +219,7 @@ const SYNTHETIC_PROGRESS = {
               to_letter: 'B+',
               to_percent: 87,
               impacts: [
-                { title: 'Unit 2 Exam', score: '38/50', direction: 'down', points: '2.8 pts' },
+                { title: 'Unit 2 Exam', score: '38/50', direction: 'down', points: '2.8' },
               ],
             },
           ],
@@ -410,6 +410,9 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('.pill-btn[data-up-filter="all"]')).toHaveText(`All (${badgeCount})`);
     await expect(page.locator('.pill-btn[data-up-filter="due"]')).toHaveText(`Due in 7 days (${homeDue7Count})`);
     await expect(page.locator('#mainContent .attn-item')).toHaveCount(badgeCount);
+    await expect(
+      page.locator('#mainContent .attn-item', { hasText: 'Timeline Review' }).locator('.ai-due-front'),
+    ).toContainText('Due Tue, Dec 22');
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
     }
