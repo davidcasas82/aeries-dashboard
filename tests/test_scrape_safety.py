@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -83,6 +84,8 @@ class _Portal:
         gradebook_html=EARLY_GRADEBOOK_HTML,
         gradebook_url=None,
         shown=None,
+        switch_body=None,
+        summary_for=None,
     ):
         self.summary = CLASS_SUMMARY if summary is None else summary
         self.summary_type = summary_type
@@ -92,6 +95,9 @@ class _Portal:
             f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
         )
         self.shown = shown
+        self.switch_body = switch_body
+        self.summary_for = summary_for
+        self.active = None
         self.session = mock.Mock()
         self.session.get.side_effect = self._get
         self.session.post.side_effect = self._post
@@ -104,15 +110,21 @@ class _Portal:
     def _get(self, url, params=None, **kwargs):
         if "ChangeStudent" in url:
             requested = str((params or {}).get("SN") or "")
+            self.active = requested
+            if self.switch_body is not None:
+                body = self.switch_body(requested)
+            else:
+                body = _active_page(self._shown_sn(requested))
             return _Response(
                 200,
-                _active_page(self._shown_sn(requested)),
+                body,
                 f"{scraper.BASE_URL}/student/Dashboard.aspx",
             )
         if "GetClassSummary" in url:
             if "json" not in self.summary_type:
                 return _Response(200, "<html></html>", url, self.summary_type)
-            return _Response(200, json.dumps(self.summary), url, "application/json")
+            payload = self.summary_for(self.active) if self.summary_for else self.summary
+            return _Response(200, json.dumps(payload), url, "application/json")
         if "GradebookSummary" in url:
             return _Response(200, "<html></html>", url)
         if "GradebookDetails" in url:
@@ -312,7 +324,10 @@ class RemotePriorTests(unittest.TestCase):
 
     def _assert_log_is_clean(self, text):
         for token in ("Student 1", "Student 2", "s1", "s2"):
-            self.assertNotIn(token, text)
+            self.assertIsNone(
+                re.search(rf"(?<!\w){re.escape(token)}(?!\w)", text),
+                token,
+            )
 
     def _run_portal(self, portal):
         with mock.patch.object(scraper, "login", return_value=portal.session), \
@@ -429,6 +444,118 @@ class RemotePriorTests(unittest.TestCase):
         self.assertEqual(by_sn["s1"]["name"], "Student 1")
         self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
         self.assertEqual(by_sn["s2"]["name"], "Student 2")
+        saved = json.loads(self.output_path.read_text())
+        saved_by_sn = {student["sn"]: student for student in saved["students"]}
+        self.assertEqual(saved_by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(saved_by_sn["s2"]["classes"][0]["course_name"], "Art")
+
+    def test_a_temp_path_is_not_read_as_a_student_id(self):
+        self._assert_log_is_clean("Data written to /tmp/tmp5s1oizfz\n")
+        with self.assertRaises(AssertionError):
+            self._assert_log_is_clean("active student s1\n")
+
+    def _physics_summary(self, course, percent):
+        return [{
+            "Period": 1,
+            "CourseName": course,
+            "Percent": percent,
+            "CurrentMark": "B",
+            "NumMissingAssignments": 0,
+            "MissingAssignments": "",
+        }]
+
+    def test_unconfirmed_switch_keeps_prior_when_the_second_check_fails(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        portal = _Portal(
+            summary=self._physics_summary("Physics", "80"),
+            switch_body=lambda requested: "<html><body><p>portal</p></body></html>",
+        )
+        with mock.patch.object(scraper, "login", return_value=portal.session), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
+             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
+            with redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        text = out.getvalue()
+        self._assert_log_is_clean(text)
+        self.assertIn("every student scrape failed", str(caught.exception))
+        self.assertIn("student identity could not be confirmed", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+
+    def test_unconfirmed_switch_publishes_when_the_header_number_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        portal = _Portal(
+            summary=self._physics_summary("Physics", "80"),
+            switch_body=lambda requested: (
+                f'<header><span class="student-id">{requested}</span></header>'
+            ),
+        )
+        text = self._run_portal(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("student identity could not be confirmed", text)
+        latest = self._grades_post()
+        self.assertEqual(
+            [student["classes"][0]["course_name"] for student in latest["students"]],
+            ["Physics", "Physics"],
+        )
+        self.assertEqual(
+            [student["classes"][0]["percent"] for student in latest["students"]],
+            ["80", "80"],
+        )
+
+    def test_unconfirmed_switch_publishes_when_the_class_set_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+
+        def summary_for(sn):
+            course = "Lab" if sn == "s1" else "Art"
+            return self._physics_summary(course, "88")
+
+        portal = _Portal(
+            switch_body=lambda requested: "<html><body><p>portal</p></body></html>",
+            summary_for=summary_for,
+        )
+        text = self._run_portal(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("student identity could not be confirmed", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s1"]["classes"][0]["percent"], "88")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertEqual(by_sn["s2"]["classes"][0]["percent"], "88")
+
+    def test_unconfirmed_switch_trusts_the_gradebook_header(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        portal = _Portal(
+            summary=self._physics_summary("Physics", "80"),
+            gradebook_html=EARLY_GRADEBOOK_HTML.replace(
+                "<html><body>",
+                '<html><body><header><span class="student-id">s1</span></header>',
+            ),
+            switch_body=lambda requested: "<html><body><p>portal</p></body></html>",
+        )
+        text = self._run_portal(portal)
+        self._assert_log_is_clean(text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Physics")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertIn("student identity could not be confirmed", text)
 
 
 class SwitchStudentTests(unittest.TestCase):
