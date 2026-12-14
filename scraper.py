@@ -3313,6 +3313,84 @@ def _history_item_identity(title, due="", item_id=""):
     return (tkey, str(due or "").strip(), str(item_id or "").strip())
 
 
+def _key_in_keep_keys(key, tkey, keep_keys):
+    if not keep_keys:
+        return False
+    if key in keep_keys or tkey in keep_keys:
+        return True
+    if not key:
+        return False
+    k_title, k_due, k_id = key
+    if (k_title, k_due, "") in keep_keys:
+        return True
+    if k_id == "":
+        return any(
+            isinstance(other, tuple) and len(other) == 3 and other[0] == k_title and other[1] == k_due
+            for other in keep_keys
+        )
+    return False
+
+
+def _pair_class_items(now_items, prev_items):
+    """Pair item dicts by (title, due, id), falling back to (title, due) when either side has no id."""
+    pairs = []
+    matched_now = set()
+    matched_prev = set()
+
+    for key in sorted(set(now_items) & set(prev_items)):
+        pairs.append((key, now_items[key], prev_items[key]))
+        matched_now.add(key)
+        matched_prev.add(key)
+
+    unmatched_prev_by_td = {}
+    for pkey in sorted(prev_items):
+        if pkey in matched_prev:
+            continue
+        unmatched_prev_by_td.setdefault((pkey[0], pkey[1]), []).append(pkey)
+
+    for nkey in sorted(now_items):
+        if nkey in matched_now:
+            continue
+        td = (nkey[0], nkey[1])
+        candidates = [pk for pk in unmatched_prev_by_td.get(td, []) if pk not in matched_prev]
+        chosen = None
+        if nkey[2]:
+            # New item has an id; fall back to a main-era prior item with no id.
+            no_id = [pk for pk in candidates if pk[2] == ""]
+            if len(no_id) == 1:
+                chosen = no_id[0]
+        else:
+            # New item has no id; fall back to a unique prior item with same (title, due).
+            if len(candidates) == 1:
+                chosen = candidates[0]
+        if chosen is not None:
+            pairs.append((nkey, now_items[nkey], prev_items[chosen]))
+            matched_now.add(nkey)
+            matched_prev.add(chosen)
+
+    for nkey in sorted(now_items):
+        if nkey not in matched_now:
+            pairs.append((nkey, now_items[nkey], None))
+    for pkey in sorted(prev_items):
+        if pkey not in matched_prev:
+            pairs.append((pkey, None, prev_items[pkey]))
+    pairs.sort(key=lambda item: item[0])
+    return pairs
+
+
+def _lookup_series_item(indexed, key):
+    row = indexed.get(key)
+    if row is not None:
+        return row
+    if not key:
+        return None
+    k_title, k_due, k_id = key
+    if k_id:
+        return indexed.get((k_title, k_due, ""))
+    matches = [v for k, v in indexed.items() if k[0] == k_title and k[1] == k_due]
+    return matches[0] if len(matches) == 1 else None
+
+
 def snapshot_item_state(assignment):
     """open, turned_in, marked, or missing. A recorded score wins over a turn-in."""
     if assignment_has_score_mark(assignment):
@@ -3351,7 +3429,7 @@ def snapshot_items_for_class(assignments, today, keep_keys=None):
         item_id = str(assignment.get("number") or assignment.get("id") or "").strip()
         tkey = _history_item_key(title)
         key = _history_item_identity(title, due, item_id)
-        kept = key in keep_keys or tkey in keep_keys
+        kept = _key_in_keep_keys(key, tkey, keep_keys)
         window = False
         if due_d is None:
             window = state in ("open", "turned_in", "missing")
@@ -3544,9 +3622,7 @@ def diff_change_events(today_snap, yesterday_snap, today=None):
         now_items = _class_item_index(now)
         prev_items = _class_item_index(prev)
         yesterday_d = _parse_iso_date((yesterday_snap or {}).get("date"))
-        for key in sorted(set(now_items) | set(prev_items)):
-            cur = now_items.get(key)
-            old = prev_items.get(key)
+        for _key, cur, old in _pair_class_items(now_items, prev_items):
             cur_state = (cur or {}).get("state")
             old_state = (old or {}).get("state")
             title = ((cur or old) or {}).get("title") or ""
@@ -3620,7 +3696,7 @@ def ungraded_streak_events(snapshots, today=None):
             first = None
             broken = False
             for day, indexed in series:
-                row = indexed.get(key)
+                row = _lookup_series_item(indexed, key)
                 if row is None:
                     continue
                 if row.get("state") == "marked":

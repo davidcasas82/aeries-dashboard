@@ -277,6 +277,72 @@ class StatusTruthTests(unittest.TestCase):
             snap = scraper.build_student_snapshot(student, [], captured_at=captured)
         self.assertEqual(snap["date"], "2026-10-14")
 
+    def test_9_main_era_snapshot_without_ids_does_not_retrigger_missing_or_drop_kept(self):
+        # Prior snapshot saved by main: items have no "id" field.
+        main_era_yesterday = {
+            "date": "2026-10-13",
+            "classes": {
+                "Algebra": {
+                    "pct": 85.0,
+                    "mark": "B",
+                    "items": [
+                        {"title": "Missing Essay", "due": "2026-10-10", "state": "missing"},
+                        {"title": "Old Tracked Project", "due": "2026-09-01", "state": "turned_in"},
+                    ],
+                },
+            },
+        }
+        student = {
+            "classes": [{"period": 1, "course_name": "Algebra", "percent": 85.0, "mark": "B"}],
+            "assignments_by_class": [{
+                "class_name": "1 Algebra",
+                "period": 1,
+                "assignments": [
+                    {
+                        "number": "101",
+                        "description": "Missing Essay",
+                        "due_date": "10/10/2026",
+                        "points_earned": None,
+                        "aeries_missing": True,
+                    },
+                    {
+                        "number": "102",
+                        "description": "Old Tracked Project",
+                        "due_date": "09/01/2026",
+                        "points_earned": None,
+                        "date_completed": "9/01/2026",
+                    },
+                ],
+            }],
+        }
+        prior_items = {
+            "Algebra": set(scraper._class_item_index(main_era_yesterday["classes"]["Algebra"]))
+        }
+        today_snap = scraper.build_student_snapshot(
+            student,
+            [],
+            captured_at=datetime(2026, 10, 14, 20, 0, tzinfo=scraper.PACIFIC),
+            include_items=True,
+            prior_items=prior_items,
+        )
+        # (1) Already-missing item must NOT be reported as newly_missing again.
+        events = scraper.diff_change_events(today_snap, main_era_yesterday, today=TODAY.date())
+        self.assertEqual([e for e in events if e["type"] == "newly_missing"], [])
+        # (2) Older tracked item outside the 21-day window must still be kept.
+        kept_titles = {row["title"] for row in today_snap["classes"]["Algebra"]["items"]}
+        self.assertIn("Old Tracked Project", kept_titles)
+
+    def test_10_repeat_title_scores_without_number_keep_bare_title_key(self):
+        import score_match
+        assignments = [
+            {"description": "Weekly Warmup", "due_date": "10/07/2026", "points_earned": 8, "points_possible": 10},
+            {"description": "Weekly Warmup", "due_date": "10/14/2026", "points_earned": 10, "points_possible": 10},
+        ]
+        scores = scraper.snapshot_scores_for_class(assignments)
+        self.assertEqual(len(scores), 2)
+        entries = score_match.score_entries(scores)
+        self.assertEqual([e["key"] for e in entries], ["weeklywarmup", "weeklywarmup"])
+
 
 if __name__ == "__main__":
     unittest.main()
