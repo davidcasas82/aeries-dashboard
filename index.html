@@ -2441,6 +2441,7 @@
                 const cname = (p.classMeta && p.classMeta.course_name) || '';
                 (p.missing || []).forEach((a, i) => items.push({
                     id: `m:${p.period}:${i}`,
+                    number: a.number,
                     class_name: cname,
                     period: p.period,
                     title: a.description || a.name || '',
@@ -2460,6 +2461,7 @@
                 }));
                 (p.awaiting || []).forEach((a, i) => items.push({
                     id: `w:${p.period}:${i}`,
+                    number: a.number,
                     class_name: cname,
                     period: p.period,
                     title: a.description || a.name || '',
@@ -2476,6 +2478,7 @@
                 }));
                 (p.upcoming || []).forEach((a, i) => items.push({
                     id: `u:${p.period}:${i}`,
+                    number: a.number,
                     class_name: cname,
                     period: p.period,
                     title: a.description || a.name || '',
@@ -2491,6 +2494,7 @@
                 }));
                 (p.recent || []).forEach((a, i) => items.push({
                     id: `d:${p.period}:${i}`,
+                    number: a.number,
                     class_name: cname,
                     period: p.period,
                     title: a.description || a.name || '',
@@ -2503,6 +2507,12 @@
                     score_raw: a.score_raw || '',
                     category: a.category || '',
                     date_completed: a.date_completed || '',
+                    instructions: (a.classroom && (a.classroom.instructions || a.classroom.description)) || '',
+                    topic: (a.classroom && a.classroom.topic) || a.topic || '',
+                    rubric: (a.classroom && a.classroom.rubric) || [],
+                    materials: (a.classroom && a.classroom.materials) || [],
+                    turned_in_on: (a.classroom && a.classroom.turned_in_on) || '',
+                    late: Boolean(a.classroom && a.classroom.late),
                 }));
             });
             return items;
@@ -2623,14 +2633,8 @@
             return /\bpts?\b/i.test(s) ? s : `${s} pts`;
         }
 
-        function titleTokens(str) {
-            return String(str || '').toLowerCase().match(/[a-z0-9]+/g) || [];
-        }
-
-        function tokenSubset(shorter, longer) {
-            if (!shorter.length || shorter.length > longer.length) return false;
-            const bag = new Set(longer);
-            return shorter.every(t => bag.has(t));
+        function isRetakeTitle(str) {
+            return /\b(re-?take|re-?do|make-?up|retest|corrections?)\b/i.test(String(str || ''));
         }
 
         function itemScoreText(item) {
@@ -2641,6 +2645,73 @@
             return String(item.score_raw || '').trim();
         }
 
+        function impactPointsPossible(imp) {
+            if (!imp) return '';
+            if (imp.points_possible != null && String(imp.points_possible).trim() !== '') {
+                return String(Number(imp.points_possible));
+            }
+            const m = String(imp.score || '').match(/\/\s*([0-9]+(?:\.[0-9]+)?)/);
+            return m ? String(Number(m[1])) : '';
+        }
+
+        function disambiguateImpactCandidates(pool, item) {
+            if (!pool || !pool.length) return null;
+            if (pool.length === 1) return pool[0];
+
+            let current = pool.slice();
+            const itemNumber = item.number != null && String(item.number).trim() !== '' ? String(item.number).trim() : '';
+            const itemCategory = normalizeName(item.category);
+            const itemScore = itemScoreText(item);
+            const itemPossible = item.points_possible != null && String(item.points_possible).trim() !== ''
+                ? String(Number(item.points_possible))
+                : '';
+
+            // 1. Assignment number
+            if (itemNumber) {
+                const withNum = current.filter(({ imp }) => imp.number != null && String(imp.number).trim() !== '');
+                if (withNum.length) {
+                    const byNum = withNum.filter(({ imp }) => String(imp.number).trim() === itemNumber);
+                    if (byNum.length === 1) return byNum[0];
+                    if (byNum.length === 0) return null;
+                    current = byNum;
+                }
+            }
+
+            // 2. Category
+            if (itemCategory) {
+                const withCat = current.filter(({ imp }) => normalizeName(imp.category));
+                if (withCat.length) {
+                    const byCat = withCat.filter(({ imp }) => normalizeName(imp.category) === itemCategory);
+                    if (byCat.length === 1) return byCat[0];
+                    if (byCat.length === 0) return null;
+                    current = byCat;
+                }
+            }
+
+            // 3. Points (exact score first, then points possible)
+            if (itemScore) {
+                const withScore = current.filter(({ imp }) => String(imp.score || '').trim() !== '');
+                if (withScore.length) {
+                    const byScore = withScore.filter(({ imp }) => String(imp.score || '').trim() === itemScore);
+                    if (byScore.length === 1) return byScore[0];
+                    if (byScore.length === 0) return null;
+                    current = byScore;
+                }
+            }
+            if (itemPossible) {
+                const withPoss = current.filter(({ imp }) => impactPointsPossible(imp) !== '');
+                if (withPoss.length) {
+                    const byPoss = withPoss.filter(({ imp }) => impactPointsPossible(imp) === itemPossible);
+                    if (byPoss.length === 1) return byPoss[0];
+                    if (byPoss.length === 0) return null;
+                    current = byPoss;
+                }
+            }
+
+            // Still ambiguous: show no grade change rather than a wrong one
+            return current.length === 1 ? current[0] : null;
+        }
+
         function findAssignmentGradeImpact(student, item) {
             if (!progressDoc || !student || !item) return null;
             const block = selectedStudent(progressDoc, student.sn);
@@ -2648,7 +2719,8 @@
             const normCourse = normalizeName(item.class_name || item.course);
             const rawTitle = item.title || item.name || item.description || '';
             const normTitle = normalizeName(rawTitle);
-            if (!normTitle) return null;
+            const itemNumber = item.number != null && String(item.number).trim() !== '' ? String(item.number).trim() : '';
+            if (!normTitle && !itemNumber) return null;
             const cls = (block.classes || []).find(c => normalizeName(c.course) === normCourse);
             if (!cls) return null;
             const moves = [...(cls.recent || []), ...(cls.earlier || [])];
@@ -2670,47 +2742,27 @@
                 when: move.when || '',
             });
 
-            const itemNumber = item.number != null && String(item.number).trim() !== '' ? String(item.number).trim() : '';
-            const itemDue = String(item.due_date || item.due_iso || '').slice(0, 10);
-            const itemScore = itemScoreText(item);
+            const itemIsRetake = isRetakeTitle(rawTitle);
 
-            // 1. Exact Aeries assignment number match if present on both
+            // 1. Exact Aeries assignment number match (when present on both)
             if (itemNumber) {
-                const byNum = candidates.filter(({ imp }) => imp.number != null && String(imp.number).trim() === itemNumber);
-                if (byNum.length === 1) return toResult(byNum[0]);
+                const byNum = candidates.filter(({ imp }) =>
+                    imp.number != null && String(imp.number).trim() === itemNumber
+                    && (!rawTitle || !imp.title || itemIsRetake === isRetakeTitle(imp.title))
+                );
+                if (byNum.length) {
+                    const hit = disambiguateImpactCandidates(byNum, item);
+                    return hit ? toResult(hit) : null;
+                }
             }
 
-            // 2. Exact normalized title match (disambiguate by due date, then score, then most recent)
-            const exact = candidates.filter(c => c.impTitle && c.impTitle === normTitle);
-            if (exact.length === 1) return toResult(exact[0]);
-            if (exact.length > 1) {
-                if (itemDue) {
-                    const byDue = exact.filter(({ move, imp }) =>
-                        String(imp.due_date || '').slice(0, 10) === itemDue || String(move.date || '').slice(0, 10) === itemDue
-                    );
-                    if (byDue.length) return toResult(byDue[0]);
-                }
-                if (itemScore) {
-                    const byScore = exact.filter(({ imp }) => String(imp.score || '').trim() === itemScore);
-                    if (byScore.length) return toResult(byScore[0]);
-                }
-                return toResult(exact[0]);
-            }
-
-            // 3. Loose match only when whole-word tokens match, a secondary signal (score or due date) confirms it,
-            //    and exactly one candidate fits (prevents "Quiz 1" <-> "Quiz 10" or "Unit 2 Test" <-> "Unit 2 Test Retake").
-            const itemToks = titleTokens(rawTitle);
-            const loose = candidates.filter(({ move, imp }) => {
-                const impToks = titleTokens(imp.title);
-                if (!impToks.length) return false;
-                const tokensMatch = tokenSubset(itemToks, impToks) || tokenSubset(impToks, itemToks);
-                if (!tokensMatch) return false;
-                const scoreMatches = Boolean(itemScore && imp.score && String(imp.score).trim() === itemScore);
-                const dueMatches = Boolean(itemDue && (String(imp.due_date || '').slice(0, 10) === itemDue || String(move.date || '').slice(0, 10) === itemDue));
-                return scoreMatches || dueMatches;
-            });
-            if (loose.length === 1) return toResult(loose[0]);
-            return null;
+            // 2. Exact normalized title match only (never let a Retake match a non-retake)
+            if (!normTitle) return null;
+            const exact = candidates.filter(({ imp, impTitle }) =>
+                impTitle && impTitle === normTitle && itemIsRetake === isRetakeTitle(imp.title)
+            );
+            const hit = disambiguateImpactCandidates(exact, item);
+            return hit ? toResult(hit) : null;
         }
 
         let currentWorkItemsById = new Map();
@@ -3228,11 +3280,48 @@
                 </section>`;
         }
 
+        function doneItemDate(it) {
+            const h = (it && it.history) || {};
+            const completed = it.date_completed || h.completed || h.scored_on || '';
+            const turnedIn = it.turned_in_on || h.turned_in_on || '';
+            const raw = completed || turnedIn || it.due_iso || it.due_date || '';
+            const day = glanceParseDay(raw);
+            return {
+                raw,
+                ts: day ? day.getTime() : -1,
+                kind: completed ? 'Graded' : (turnedIn ? 'Turned in' : 'Due'),
+            };
+        }
+
+        function doneOutcomeLabel(pct) {
+            if (pct == null || Number.isNaN(Number(pct))) return '';
+            const n = Math.round(Number(pct));
+            const letter = n >= 90 ? 'A' : n >= 80 ? 'B' : n >= 70 ? 'C' : n >= 60 ? 'D' : 'F';
+            return `${n}% · ${letter}`;
+        }
+
         function renderDoneTab(student, idx) {
             const allWork = studentWorkItems(student);
             indexWorkItems(allWork);
-            const items = allWork.filter(it => it.bucket === 'done');
-            const classes = [...new Set(items.map(it => it.class_name).filter(Boolean))];
+            const items = allWork
+                .filter(it => it.bucket === 'done')
+                .slice()
+                .sort((a, b) => {
+                    const da = doneItemDate(a).ts;
+                    const db = doneItemDate(b).ts;
+                    if (db !== da) return db - da;
+                    const ca = String(a.class_name || '').localeCompare(String(b.class_name || ''));
+                    if (ca !== 0) return ca;
+                    return String(a.title || '').localeCompare(String(b.title || ''));
+                });
+            const classCounts = new Map();
+            items.forEach(it => {
+                if (it.class_name) classCounts.set(it.class_name, (classCounts.get(it.class_name) || 0) + 1);
+            });
+            const classes = [...classCounts.keys()];
+            if (doneClassFilter !== 'all' && !classCounts.has(doneClassFilter)) {
+                doneClassFilter = 'all';
+            }
             const shown = doneClassFilter === 'all'
                 ? items
                 : items.filter(it => it.class_name === doneClassFilter);
@@ -3245,13 +3334,36 @@
                 const scoreText = it.points_earned != null && it.points_possible != null
                     ? `${it.points_earned}/${it.points_possible}`
                     : (it.score_raw || (pct != null ? `${Math.round(pct)}%` : 'Done'));
-                const tile = formatTileDate(it.due_date || it.due_iso || it.date_completed);
+                const dInfo = doneItemDate(it);
+                const tile = formatTileDate(dInfo.raw);
+                const dateLead = tile.label
+                    ? `${dInfo.kind} <span class="nowrap">${esc(tile.label)}</span>`
+                    : 'Completed';
+                const outcomeText = doneOutcomeLabel(pct);
+                const impact = findAssignmentGradeImpact(student, it);
+                const impactHtml = impact
+                    ? `<span class="done-impact ${esc(impact.direction || '')}">${impact.direction === 'up' ? '↑' : '↓'} ${esc(impact.points)}</span>`
+                    : '';
+                const weight = categoryWeightFor(student, it.class_name, it.category);
+                const weightText = it.category ? (weight ? `${it.category} · ${weight}%` : it.category) : '';
+                const lateHtml = it.late ? '<span class="done-late">Late</span>' : '';
+                const topicHtml = it.topic
+                    ? `<span class="work-tags"><span class="work-tag done-topic">${esc(it.topic)}</span></span>`
+                    : '';
                 return `<li>
-                    <button type="button" class="attn-item done" data-work-id="${esc(it.id)}">
+                    <button type="button" class="attn-item done-row" data-work-id="${esc(it.id)}">
                         <span class="score-pill ${tone}">${esc(scoreText)}</span>
                         <span>
+                            <span class="done-lead">${dateLead}</span>
                             <span class="ai-title">${esc(it.title)}</span>
-                            <span class="ai-sub">${esc(it.class_name)}${it.category ? ` · ${esc(it.category)}` : ''}${tile.label ? ` · <span class="nowrap">${esc(tile.label)}</span>` : ''}</span>
+                            <span class="ai-sub-row">
+                                <span class="ai-sub">${esc(it.class_name)}</span>
+                                ${outcomeText ? `<span class="done-outcome ${tone}">${esc(outcomeText)}</span>` : ''}
+                                ${impactHtml}
+                                ${weightText ? `<span class="weight-pill">${esc(weightText)}</span>` : ''}
+                                ${lateHtml}
+                            </span>
+                            ${topicHtml}
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -3260,7 +3372,7 @@
 
             const filterPills = [
                 `<button type="button" class="pill-btn ${doneClassFilter === 'all' ? 'on' : ''}" data-done-filter="all">All classes (${items.length})</button>`,
-                ...classes.map(c => `<button type="button" class="pill-btn ${doneClassFilter === c ? 'on' : ''}" data-done-filter="${esc(c)}">${esc(c)}</button>`),
+                ...classes.map(c => `<button type="button" class="pill-btn ${doneClassFilter === c ? 'on' : ''}" data-done-filter="${esc(c)}">${esc(c)} (${classCounts.get(c)})</button>`),
             ].join('');
 
             const main = document.getElementById('mainContent');
@@ -3268,7 +3380,7 @@
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Done</h1>
-                    <p>${esc(student.name)} · Graded &amp; completed work</p>
+                    <p>${esc(student.name)} · ${items.length} finished · newest first</p>
                 </div>
                 <div class="filter-row scroll-row" role="group" aria-label="Filter completed work by class">${filterPills}</div>
                 <section class="card section-card">

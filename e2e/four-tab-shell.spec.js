@@ -40,10 +40,10 @@ const SYNTHETIC_LATEST = {
             urgency: 'strong', delta_7d: 0.0, pct_history: [93.0, 93.0],
             missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
             upcoming: [{ name: 'Essay Draft', description: 'Essay Draft', due_date: '12/19/2026', points_possible: 30 }],
-            recent: [{ name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework' }],
+            recent: [{ name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', date_completed: '12/11/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework', classroom: { topic: 'Persuasive Writing' } }],
             assignments: [
               { name: 'Essay Draft', description: 'Essay Draft', due_date: '12/19/2026', points_possible: 30 },
-              { name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework' },
+              { name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', date_completed: '12/11/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework', classroom: { topic: 'Persuasive Writing' } },
             ],
           },
           {
@@ -55,12 +55,12 @@ const SYNTHETIC_LATEST = {
               { name: 'Lab 6 Write-up', description: 'Lab 6 Write-up', due_date: '12/17/2026', points_possible: 25 },
               { name: 'Cell Quiz', description: 'Cell Quiz', due_date: '12/20/2026', points_possible: 20 },
             ],
-            recent: [{ name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs' }],
+            recent: [{ name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', date_completed: '12/09/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs', classroom: { topic: 'Cell Structure' } }],
             assignments: [
               { name: 'Lab 5 Report', description: 'Lab 5 Report', due_date: '12/10/2026', points_possible: 25 },
               { name: 'Lab 6 Write-up', description: 'Lab 6 Write-up', due_date: '12/17/2026', points_possible: 25 },
               { name: 'Cell Quiz', description: 'Cell Quiz', due_date: '12/20/2026', points_possible: 20 },
-              { name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs' },
+              { name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', date_completed: '12/09/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs', classroom: { topic: 'Cell Structure' } },
             ],
           },
           {
@@ -72,12 +72,12 @@ const SYNTHETIC_LATEST = {
               { name: 'Chapter 9 Notes', description: 'Chapter 9 Notes', due_date: '12/21/2026', points_possible: 10 },
               { name: 'Timeline Review', description: 'Timeline Review', due_date: '12/22/2026', points_possible: 15 },
             ],
-            recent: [{ name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays' }],
+            recent: [{ name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays', classroom: { topic: 'World War II' } }],
             assignments: [
               { name: 'Document Study', description: 'Document Study', due_date: '12/18/2026', points_possible: 15 },
               { name: 'Chapter 9 Notes', description: 'Chapter 9 Notes', due_date: '12/21/2026', points_possible: 10 },
               { name: 'Timeline Review', description: 'Timeline Review', due_date: '12/22/2026', points_possible: 15 },
-              { name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays' },
+              { name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays', classroom: { topic: 'World War II' } },
             ],
           },
           {
@@ -90,12 +90,12 @@ const SYNTHETIC_LATEST = {
               { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50, category: 'Quizzes', classroom: { topic: 'Unit 4: Forces' } },
               { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25, category: 'Labs' },
             ],
-            recent: [{ name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } }],
+            recent: [{ name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', date_completed: '12/10/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } }],
             assignments: [
               { name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15, category: 'Homework' },
               { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50, category: 'Quizzes', classroom: { topic: 'Unit 4: Forces' } },
               { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25, category: 'Labs' },
-              { name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } },
+              { name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', date_completed: '12/10/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } },
             ],
           },
           {
@@ -104,11 +104,11 @@ const SYNTHETIC_LATEST = {
             missing_count: 0, missing: [],
             awaiting_count: 1, awaiting: [{ name: 'Quiz 2', description: 'Quiz 2', due_date: '12/10/2026', points_possible: 25 }],
             upcoming: [{ name: 'Graphing Practice', description: 'Graphing Practice', due_date: '12/18/2026', points_possible: 15 }],
-            recent: [{ name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests' }],
+            recent: [{ name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests', classroom: { topic: 'Linear Systems' } }],
             assignments: [
               { name: 'Quiz 2', description: 'Quiz 2', due_date: '12/10/2026', points_possible: 25 },
               { name: 'Graphing Practice', description: 'Graphing Practice', due_date: '12/18/2026', points_possible: 15 },
-              { name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests' },
+              { name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests', classroom: { topic: 'Linear Systems' } },
             ],
           },
           {
@@ -120,12 +120,12 @@ const SYNTHETIC_LATEST = {
               { name: 'Vocab Quiz 2', description: 'Vocab Quiz 2', due_date: '12/18/2026', points_possible: 20 },
               { name: 'Dialogue Recording', description: 'Dialogue Recording', due_date: '12/20/2026', points_possible: 20 },
             ],
-            recent: [{ name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes' }],
+            recent: [{ name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes', classroom: { topic: 'La Comida' } }],
             assignments: [
               { name: 'Essay', description: 'Essay', due_date: '12/11/2026', points_possible: 30 },
               { name: 'Vocab Quiz 2', description: 'Vocab Quiz 2', due_date: '12/18/2026', points_possible: 20 },
               { name: 'Dialogue Recording', description: 'Dialogue Recording', due_date: '12/20/2026', points_possible: 20 },
-              { name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes' },
+              { name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes', classroom: { topic: 'La Comida' } },
             ],
           },
         ],
@@ -426,17 +426,46 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#workSheetBody')).toContainText('Unit 4: Forces');
     await page.locator('#workSheetClose').click();
 
-    // Test Done tab: horizontal single-row class filter pills, tap Quiz 3 -> Assignment sheet with grade impact
+    // Test Done tab: newest first, shows score/outcome/topic, class filters, tap row -> Assignment sheet
     await page.locator('#tabNav [data-tab="done"]').click();
     await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
     await expect(page.locator('.filter-row.scroll-row')).toBeVisible();
-    await page.locator('#mainContent .attn-item', { hasText: 'Quiz 3' }).click();
-    await expect(page.locator('#workSheet')).toHaveClass(/open/);
-    await expect(page.locator('#workSheetBody')).toContainText('Moved grade');
-    await page.locator('#workSheetClose').click();
+    const doneTitles = await page.locator('#mainContent .done-row .ai-title').allTextContents();
+    expect(doneTitles).toEqual([
+      'Reading Log 5',
+      'Quiz 3',
+      'Lab 4',
+      'DBQ Practice',
+      'Vocab Quiz 1',
+      'Unit 3 Test',
+    ]);
+    await expect(page.locator('#mainContent .done-row', { hasText: 'Reading Log 5' }).locator('.done-topic')).toHaveText('Persuasive Writing');
+    await expect(page.locator('#mainContent .done-row', { hasText: 'Reading Log 5' }).locator('.done-outcome')).toHaveText('95% · A');
+    await expect(page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).locator('.done-impact')).toContainText('↓ 3.0 pts');
+    await expect(page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).locator('.done-topic')).toHaveText('Unit 3: Energy');
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
     }
+    if (process.env.CAPTURE_ARTIFACTS === '1') {
+      fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice5-done-${vp.name}.png`), fullPage: false });
+    }
+    // Filter by Physics, then back to All classes
+    await page.locator('.pill-btn[data-done-filter="Physics"]').click();
+    await expect(page.locator('#mainContent .done-row')).toHaveCount(1);
+    await page.locator('.pill-btn[data-done-filter="all"]').click();
+    await expect(page.locator('#mainContent .done-row')).toHaveCount(6);
+    // Tap Quiz 3 -> Assignment sheet with grade impact
+    await page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetBody')).toContainText('Moved grade');
+    await expect(page.locator('#workSheetBody')).toContainText('down 3.0 pts');
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice5-assignment-sheet-phone-390x844.png'), fullPage: false });
+    }
+    await page.locator('#workSheetClose').click();
 
     // Test Help tab -> ALL inline Progress features + scroll reset on class drill-in
     await page.locator('#tabNav [data-tab="help"]').click();
@@ -560,4 +589,89 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   if (process.env.CAPTURE_ARTIFACTS === '1') {
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-summer-phone-390x844.png'), fullPage: false });
   }
+});
+
+test('Done feed reads history.completed and history.scored_on from live work doc', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountSyntheticRoutes(page);
+
+  const syntheticWorkDoc = {
+    students: [
+      {
+        sn: '1001',
+        name: 'Student 1',
+        items: [
+          {
+            id: 'wk-1',
+            class_name: 'History',
+            title: 'Earlier Due Finished Latest',
+            bucket: 'done',
+            due_date: '2026-12-03',
+            due_iso: '2026-12-03',
+            points_earned: 19,
+            points_possible: 20,
+            percentage: 95,
+            category: 'Essays',
+            topic: 'Industrial Era',
+            history: { completed: '2026-12-12' },
+          },
+          {
+            id: 'wk-2',
+            class_name: 'Physics',
+            title: 'Scored Only Item',
+            bucket: 'done',
+            due_date: '2026-12-05',
+            due_iso: '2026-12-05',
+            points_earned: 42,
+            points_possible: 50,
+            percentage: 84,
+            category: 'Quizzes',
+            topic: 'Unit 3: Energy',
+            history: { scored_on: '2026-12-11' },
+          },
+          {
+            id: 'wk-3',
+            class_name: 'Biology',
+            title: 'Later Due Finished Earlier',
+            bucket: 'done',
+            due_date: '2026-12-10',
+            due_iso: '2026-12-10',
+            points_earned: 24,
+            points_possible: 25,
+            percentage: 96,
+            category: 'Labs',
+            topic: 'Cell Structure',
+            history: { completed: '2026-12-09' },
+          },
+        ],
+      },
+    ],
+  };
+
+  await page.route('**/v1/docs/aeries/work', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: syntheticWorkDoc }) })
+  );
+
+  await page.goto('/');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+  await page.locator('#tabNav [data-tab="done"]').click();
+  await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
+
+  const titles = await page.locator('#mainContent .done-row .ai-title').allTextContents();
+  expect(titles).toEqual([
+    'Earlier Due Finished Latest',
+    'Scored Only Item',
+    'Later Due Finished Earlier',
+  ]);
+
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Earlier Due Finished Latest' }).locator('.done-lead'),
+  ).toContainText('Graded Sat, Dec 12');
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Scored Only Item' }).locator('.done-lead'),
+  ).toContainText('Graded Fri, Dec 11');
+  await expect(
+    page.locator('#mainContent .done-row', { hasText: 'Later Due Finished Earlier' }).locator('.done-lead'),
+  ).toContainText('Graded Wed, Dec 9');
 });
