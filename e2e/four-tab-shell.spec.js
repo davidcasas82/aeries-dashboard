@@ -700,3 +700,100 @@ test('Done feed reads history.completed and history.scored_on from live work doc
     page.locator('#mainContent .done-row', { hasText: 'Later Due Finished Earlier' }).locator('.done-lead'),
   ).toContainText('Graded Wed, Dec 9');
 });
+
+test('Help tab works on direct ?tab=help load, student switch, and refresh without Home rendering', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountSyntheticRoutes(page);
+
+  let refreshCount = 0;
+  const student2Initial = {
+    sn: '1002',
+    name: 'Student 2',
+    classes: [
+      { period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '71', mark: 'C-' },
+      { period: 2, course_name: 'Art Studio', teacher: 'Teacher H', percent: '96', mark: 'A' },
+    ],
+    view: {
+      classes: [
+        {
+          period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '71', mark: 'C-',
+          urgency: 'watch', delta_7d: -2.5, pct_history: [73.5, 71.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 2, course_name: 'Art Studio', teacher: 'Teacher H', percent: '96', mark: 'A',
+          urgency: 'strong', delta_7d: 1.0, pct_history: [95.0, 96.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+      ],
+    },
+  };
+  const student2Refreshed = {
+    sn: '1002',
+    name: 'Student 2',
+    classes: [
+      { period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '88', mark: 'B+' },
+      { period: 2, course_name: 'World History', teacher: 'Teacher H', percent: '69', mark: 'D+' },
+    ],
+    view: {
+      classes: [
+        {
+          period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '88', mark: 'B+',
+          urgency: 'ok', delta_7d: 1.0, pct_history: [87.0, 88.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 2, course_name: 'World History', teacher: 'Teacher H', percent: '69', mark: 'D+',
+          urgency: 'critical', delta_7d: -4.0, pct_history: [73.0, 69.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+      ],
+    },
+  };
+
+  await page.route('**/v1/grades/latest', (route) => {
+    refreshCount += 1;
+    const s2 = refreshCount >= 2 ? student2Refreshed : student2Initial;
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          students: [SYNTHETIC_LATEST.students[0], s2],
+        },
+      }),
+    });
+  });
+
+  // 1. Direct ?tab=help load (Home never renders)
+  await page.goto('/?tab=help');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+  await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('3');
+  await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(3);
+  await expect(page.locator('#helpWeakClassesList')).toContainText('Spanish 2');
+
+  // Tapping a Weakest classes row still opens its Class sheet
+  await page.locator('#helpWeakClassesList .help-class-row', { hasText: 'Spanish 2' }).click();
+  await expect(page.locator('#glanceDrawer')).toHaveClass(/open/);
+  await expect(page.locator('#glanceDrawerTitle')).toHaveText('Spanish 2');
+  await page.locator('#glanceClose').click();
+
+  // 2. Switch to Student 2 while still on Help (Home still never rendered for Student 2)
+  await page.locator('#kidSwitch button', { hasText: 'Student 2' }).click();
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
+  await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(1);
+  await expect(page.locator('#helpWeakClassesList')).toContainText('Geometry');
+
+  // 3. Refresh while on Help -> updates Weakest classes from fresh payload
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('#helpWeakClassesList')).toContainText('World History');
+  await expect(page.locator('#helpWeakClassesList')).not.toContainText('Geometry');
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
+});

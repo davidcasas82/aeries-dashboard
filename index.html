@@ -3008,11 +3008,16 @@
             return sec;
         }
 
-        function renderHomeTab(student, idx) {
+        function ensureGlanceForStudent(student, idx) {
             const cleanStudent = { ...student, classes: dedupeStudentClasses(student.classes || []) };
             const profiles = profilesFromView(cleanStudent) || buildClassProfiles(cleanStudent);
             const g = buildGlance(withLocalWriteUp(cleanStudent), profiles);
             glanceStore[idx] = g;
+            return { cleanStudent, profiles, g };
+        }
+
+        function renderHomeTab(student, idx) {
+            const { cleanStudent, profiles, g } = ensureGlanceForStudent(student, idx);
 
             const buckets = upcomingWorkBuckets(cleanStudent);
             indexWorkItems(studentWorkItems(cleanStudent));
@@ -3532,9 +3537,9 @@
         }
 
         function buildHelpData(student, idx) {
-            const allWork = studentWorkItems(student);
+            const { cleanStudent, g } = ensureGlanceForStudent(student, idx);
+            const allWork = studentWorkItems(cleanStudent);
             indexWorkItems(allWork);
-            const g = glanceStore[idx] || { standing: [] };
             const standing = Array.isArray(g.standing) ? g.standing : [];
             const progStudent = progressDoc ? selectedStudent(progressDoc, student && student.sn) : null;
             const progByCourse = new Map();
@@ -3646,8 +3651,11 @@
                 ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
                 : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';
 
-            const sinceYesterday = student && student.since_yesterday
-                ? `<p class="since-yesterday">${esc(student.since_yesterday)}</p>`
+            const sinceText = student && typeof student.since_yesterday === 'string'
+                ? student.since_yesterday.trim()
+                : '';
+            const sinceYesterday = sinceText
+                ? `<p class="since-yesterday">${esc(sinceText)}</p>`
                 : '';
 
             let helpOverviewHtml = '';
