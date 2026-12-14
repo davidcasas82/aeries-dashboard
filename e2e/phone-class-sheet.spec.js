@@ -11,7 +11,7 @@ test('phone class sheet is nearly full height, scrolls as one, and keeps close p
   await page.locator('#unlockBtn').click();
   await expect(page.getByRole('heading', { name: 'Current standing' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Fixture Beta' }).click();
+  await page.getByRole('tab', { name: 'Fixture Beta' }).click();
   await page.getByRole('button', { name: 'Open detail for Science Fixture, A, 91%, no baseline' }).click();
 
   const drawer = page.locator('#glanceDrawer');

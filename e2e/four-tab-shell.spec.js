@@ -1,0 +1,348 @@
+const fs = require('fs');
+const path = require('path');
+const { test, expect } = require('@playwright/test');
+
+// Synthetic fixture PIN from the verification harness. Not a household PIN.
+const FIXTURE_PIN = '246801';
+const ARTIFACT_DIR = '/opt/cursor/artifacts';
+
+const SYNTHETIC_LATEST = {
+  last_updated: '2026-12-13T16:48:00-08:00',
+  summer_break: false,
+  school_session: { term_label: 'Q2 · 18 days left' },
+  students: [
+    {
+      sn: '1001',
+      name: 'Student 1',
+      classes: [
+        { period: 1, course_name: 'English 10', teacher: 'Teacher A', percent: '93', mark: 'A' },
+        { period: 2, course_name: 'Biology', teacher: 'Teacher B', percent: '91', mark: 'A-' },
+        { period: 3, course_name: 'History', teacher: 'Teacher C', percent: '88', mark: 'B+' },
+        { period: 4, course_name: 'Physics', teacher: 'Teacher D', percent: '84', mark: 'B' },
+        { period: 5, course_name: 'Algebra 2', teacher: 'Teacher E', percent: '76', mark: 'C' },
+        { period: 6, course_name: 'Spanish 2', teacher: 'Teacher F', percent: '68', mark: 'D' },
+      ],
+      view: {
+        classes: [
+          {
+            period: 1, course_name: 'English 10', teacher: 'Teacher A', percent: '93', mark: 'A',
+            urgency: 'strong', delta_7d: 0.0, pct_history: [93.0, 93.0],
+            missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+            upcoming: [{ name: 'Essay Draft', description: 'Essay Draft', due_date: '12/19/2026', points_possible: 30 }],
+            recent: [{ name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework' }],
+            assignments: [
+              { name: 'Essay Draft', description: 'Essay Draft', due_date: '12/19/2026', points_possible: 30 },
+              { name: 'Reading Log 5', description: 'Reading Log 5', due_date: '12/09/2026', points_earned: 19, points_possible: 20, percentage: 95, category: 'Homework' },
+            ],
+          },
+          {
+            period: 2, course_name: 'Biology', teacher: 'Teacher B', percent: '91', mark: 'A-',
+            urgency: 'strong', delta_7d: 1.4, pct_history: [89.6, 91.0],
+            missing_count: 0, missing: [],
+            awaiting_count: 1, awaiting: [{ name: 'Lab 5 Report', description: 'Lab 5 Report', due_date: '12/10/2026', points_possible: 25 }],
+            upcoming: [
+              { name: 'Lab 6 Write-up', description: 'Lab 6 Write-up', due_date: '12/17/2026', points_possible: 25 },
+              { name: 'Cell Quiz', description: 'Cell Quiz', due_date: '12/20/2026', points_possible: 20 },
+            ],
+            recent: [{ name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs' }],
+            assignments: [
+              { name: 'Lab 5 Report', description: 'Lab 5 Report', due_date: '12/10/2026', points_possible: 25 },
+              { name: 'Lab 6 Write-up', description: 'Lab 6 Write-up', due_date: '12/17/2026', points_possible: 25 },
+              { name: 'Cell Quiz', description: 'Cell Quiz', due_date: '12/20/2026', points_possible: 20 },
+              { name: 'Lab 4', description: 'Lab 4', due_date: '12/08/2026', points_earned: 24, points_possible: 25, percentage: 96, category: 'Labs' },
+            ],
+          },
+          {
+            period: 3, course_name: 'History', teacher: 'Teacher C', percent: '88', mark: 'B+',
+            urgency: 'ok', delta_7d: 0.8, pct_history: [87.2, 88.0],
+            missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+            upcoming: [
+              { name: 'Document Study', description: 'Document Study', due_date: '12/18/2026', points_possible: 15 },
+              { name: 'Chapter 9 Notes', description: 'Chapter 9 Notes', due_date: '12/21/2026', points_possible: 10 },
+              { name: 'Timeline Review', description: 'Timeline Review', due_date: '12/22/2026', points_possible: 15 },
+            ],
+            recent: [{ name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays' }],
+            assignments: [
+              { name: 'Document Study', description: 'Document Study', due_date: '12/18/2026', points_possible: 15 },
+              { name: 'Chapter 9 Notes', description: 'Chapter 9 Notes', due_date: '12/21/2026', points_possible: 10 },
+              { name: 'Timeline Review', description: 'Timeline Review', due_date: '12/22/2026', points_possible: 15 },
+              { name: 'DBQ Practice', description: 'DBQ Practice', due_date: '12/07/2026', points_earned: 18, points_possible: 20, percentage: 90, category: 'Essays' },
+            ],
+          },
+          {
+            period: 4, course_name: 'Physics', teacher: 'Teacher D', percent: '84', mark: 'B',
+            urgency: 'watch', delta_7d: -3.0, pct_history: [87.0, 84.0],
+            missing_count: 1,
+            missing: [{ name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15 }],
+            awaiting_count: 0, awaiting: [],
+            upcoming: [
+              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50 },
+              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25 },
+            ],
+            recent: [{ name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes' }],
+            assignments: [
+              { name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15 },
+              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50 },
+              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25 },
+              { name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes' },
+            ],
+          },
+          {
+            period: 5, course_name: 'Algebra 2', teacher: 'Teacher E', percent: '76', mark: 'C',
+            urgency: 'watch', delta_7d: -2.4, pct_history: [78.4, 76.0],
+            missing_count: 0, missing: [],
+            awaiting_count: 1, awaiting: [{ name: 'Quiz 2', description: 'Quiz 2', due_date: '12/10/2026', points_possible: 25 }],
+            upcoming: [{ name: 'Graphing Practice', description: 'Graphing Practice', due_date: '12/18/2026', points_possible: 15 }],
+            recent: [{ name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests' }],
+            assignments: [
+              { name: 'Quiz 2', description: 'Quiz 2', due_date: '12/10/2026', points_possible: 25 },
+              { name: 'Graphing Practice', description: 'Graphing Practice', due_date: '12/18/2026', points_possible: 15 },
+              { name: 'Unit 3 Test', description: 'Unit 3 Test', due_date: '12/05/2026', points_earned: 38, points_possible: 50, percentage: 76, category: 'Tests' },
+            ],
+          },
+          {
+            period: 6, course_name: 'Spanish 2', teacher: 'Teacher F', percent: '68', mark: 'D',
+            urgency: 'critical', delta_7d: 0.0, pct_history: [68.0, 68.0],
+            missing_count: 0, missing: [],
+            awaiting_count: 1, awaiting: [{ name: 'Essay', description: 'Essay', due_date: '12/11/2026', points_possible: 30 }],
+            upcoming: [
+              { name: 'Vocab Quiz 2', description: 'Vocab Quiz 2', due_date: '12/18/2026', points_possible: 20 },
+              { name: 'Dialogue Recording', description: 'Dialogue Recording', due_date: '12/20/2026', points_possible: 20 },
+            ],
+            recent: [{ name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes' }],
+            assignments: [
+              { name: 'Essay', description: 'Essay', due_date: '12/11/2026', points_possible: 30 },
+              { name: 'Vocab Quiz 2', description: 'Vocab Quiz 2', due_date: '12/18/2026', points_possible: 20 },
+              { name: 'Dialogue Recording', description: 'Dialogue Recording', due_date: '12/20/2026', points_possible: 20 },
+              { name: 'Vocab Quiz 1', description: 'Vocab Quiz 1', due_date: '12/06/2026', points_earned: 9, points_possible: 20, percentage: 45, category: 'Quizzes' },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      sn: '1002',
+      name: 'Student 2',
+      classes: [
+        { period: 1, course_name: 'Art Studio', teacher: 'Teacher G', percent: '96', mark: 'A' },
+      ],
+      view: {
+        classes: [
+          {
+            period: 1, course_name: 'Art Studio', teacher: 'Teacher G', percent: '96', mark: 'A',
+            urgency: 'strong', delta_7d: 1.0, pct_history: [95.0, 96.0],
+            missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+            upcoming: [], recent: [], assignments: [],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+const SYNTHETIC_INSIGHTS = {
+  students: {
+    '1001': {
+      as_of: '2026-12-13',
+      stories: [
+        {
+          class: 'Physics',
+          tags: ['biggest_risk'],
+          story: 'B\n- 6.0 points from an A\n- Pulling it down: Quiz 3 (31/50)\n- Next test (~50 pts): 42+ keeps the B',
+        },
+        {
+          class: 'Biology',
+          tags: ['easiest_win'],
+          story: 'A\n- 0.6 points from a full A\n- Biggest lift: Lab 5 Report once graded\n- Next quiz (~20 pts): 19+ reaches the A',
+        },
+        {
+          class: 'Spanish 2',
+          tags: ['biggest_risk'],
+          story: 'D\n- 2.0 points from a C\n- Pulling it down: Vocab Quiz 1 (9/20)\n- Next test (~40 pts): 32+ reaches the C',
+        },
+      ],
+    },
+  },
+};
+
+const SYNTHETIC_PROGRESS = {
+  as_of: '2026-12-13',
+  students: [
+    {
+      sn: '1001',
+      name: 'Student 1',
+      summary: 'Physics dropped 3.0 points this week; Biology rose 1.4 points.',
+      classes: [
+        {
+          course: 'Physics',
+          letter: 'B',
+          percent: 84,
+          note: 'Down from 91% in October.',
+          decline: true,
+          was_now: { text: 'Was 87% -> now 84%', direction: 'down' },
+          series: [
+            { date: '2026-09-18', pct: 92 },
+            { date: '2026-10-16', pct: 90 },
+            { date: '2026-11-13', pct: 87 },
+            { date: '2026-12-13', pct: 84 },
+          ],
+          recent: [
+            {
+              date: '2026-12-11',
+              when: 'Fri, Dec 11',
+              from_letter: 'B+',
+              from_percent: 87,
+              to_letter: 'B',
+              to_percent: 84,
+              impacts: [
+                { title: 'Quiz 3', score: '31/50', direction: 'down', points: '3.0 pts' },
+              ],
+            },
+          ],
+          earlier: [
+            {
+              date: '2026-11-13',
+              when: 'Fri, Nov 13',
+              from_letter: 'A-',
+              from_percent: 90,
+              to_letter: 'B+',
+              to_percent: 87,
+              impacts: [
+                { title: 'Unit 2 Exam', score: '38/50', direction: 'down', points: '2.8 pts' },
+              ],
+            },
+          ],
+          weak_spots: [
+            { name: 'Quizzes', weight: 40, percent: 68, counts: true },
+          ],
+        },
+        {
+          course: 'Biology',
+          letter: 'A-',
+          percent: 91,
+          note: 'Steady climb since November.',
+          decline: false,
+          was_now: { text: 'Was 89.6% -> now 91%', direction: 'up' },
+          series: [
+            { date: '2026-09-18', pct: 88 },
+            { date: '2026-10-16', pct: 89 },
+            { date: '2026-11-13', pct: 89.6 },
+            { date: '2026-12-13', pct: 91 },
+          ],
+          recent: [],
+          earlier: [],
+          weak_spots: [],
+        },
+      ],
+    },
+  ],
+};
+
+async function mountSyntheticRoutes(page) {
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ latest: SYNTHETIC_LATEST }) })
+  );
+  await page.route('**/v1/grades/insights', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ insights: SYNTHETIC_INSIGHTS }) })
+  );
+  await page.route('**/v1/docs/aeries/progress', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: SYNTHETIC_PROGRESS }) })
+  );
+  await page.route('**/v1/docs/aeries/work', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) })
+  );
+}
+
+const VIEWPORTS = [
+  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 17, desktop: false },
+  { name: 'laptop-1440x900', width: 1440, height: 900, expectedFont: 18, desktop: true },
+  { name: 'car-1920x1200', width: 1920, height: 1200, expectedFont: 22, desktop: true },
+];
+
+for (const vp of VIEWPORTS) {
+  test(`Clean Modern 4-tab shell at ${vp.name}`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(String(err)));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await mountSyntheticRoutes(page);
+
+    await page.goto('/');
+    await page.locator('#pinInput').fill(FIXTURE_PIN);
+    await page.locator('#unlockBtn').click();
+
+    await expect(page.getByRole('heading', { name: 'Current standing' })).toBeVisible();
+    await expect(page.locator('.class-card')).toHaveCount(6);
+
+    // Verify responsive base font size & tap targets >= 48px
+    const metrics = await page.evaluate(() => {
+      const htmlFs = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const bodyFs = parseFloat(getComputedStyle(document.body).fontSize);
+      const tabs = document.getElementById('tabNav').getBoundingClientRect();
+      const side = document.querySelector('.attn').getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('#kidSwitch button, #tabNav .tab, #settingsBtn, #appShell .btn')];
+      const minTap = Math.min(...buttons.map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)));
+      return { htmlFs, bodyFs, tabs, side, minTap };
+    });
+
+    expect(metrics.htmlFs).toBe(vp.expectedFont);
+    expect(metrics.bodyFs).toBeGreaterThanOrEqual(vp.expectedFont);
+    expect(metrics.minTap).toBeGreaterThanOrEqual(48);
+
+    if (vp.desktop) {
+      // Left rail on left edge; Needs attention in right side column
+      expect(metrics.tabs.left).toBeLessThanOrEqual(1);
+      expect(metrics.tabs.width).toBeLessThan(360);
+      expect(metrics.side.left).toBeGreaterThan(vp.width * 0.55);
+    } else {
+      // Bottom tab bar at bottom of phone viewport
+      expect(metrics.tabs.bottom).toBeGreaterThanOrEqual(vp.height - 2);
+      expect(metrics.tabs.width).toBeGreaterThanOrEqual(vp.width - 2);
+    }
+
+    // Verify Home features: 7-day arrows, was/now line, Grade notes with badges
+    await expect(page.locator('.class-card .trend').first()).toBeVisible();
+    await expect(page.locator('.cc-was', { hasText: 'Was 87% -> now 84%' })).toBeVisible();
+    await expect(page.locator('.note .badge.risk', { hasText: 'Biggest risk' })).toBeVisible();
+    await expect(page.locator('.note .badge.win', { hasText: 'Easiest win' })).toBeVisible();
+
+    if (process.env.CAPTURE_ARTIFACTS === '1') {
+      fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice3-home-${vp.name}.png`), fullPage: false });
+    }
+
+    // Test Upcoming tab
+    await page.locator('#tabNav [data-tab="upcoming"]').click();
+    await expect(page.getByRole('heading', { name: 'Upcoming' })).toBeVisible();
+    await expect(page.getByText('Problem Set 4.2')).toBeVisible();
+
+    // Test Done tab
+    await page.locator('#tabNav [data-tab="done"]').click();
+    await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
+    await expect(page.getByText('Quiz 3')).toBeVisible();
+
+    // Test Help tab -> ALL inline Progress features
+    await page.locator('#tabNav [data-tab="help"]').click();
+    await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
+    await expect(page.locator('#inlineProgress svg.spark').first()).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-flag-tag', { hasText: 'Multi-week decline' })).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'Quiz 3' })).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
+    await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% -> now 84%' })).toBeVisible();
+    await expect(page.getByText('Earlier moves')).toBeVisible();
+
+    // Drill into Physics class progress view
+    await page.locator('#inlineProgress [data-prog-course="Physics"]').click();
+    await expect(page.getByText('Move timeline')).toBeVisible();
+    await expect(page.locator('#inlineProgress svg.spark')).toBeVisible();
+
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: false });
+    }
+
+    expect(errors).toEqual([]);
+  });
+}

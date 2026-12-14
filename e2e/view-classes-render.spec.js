@@ -19,6 +19,9 @@ test('renders class cards cleanly with non-empty view.classes and zero console e
   await page.route('**/v1/docs/aeries/progress', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) });
   });
+  await page.route('**/v1/docs/aeries/work', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ doc: { students: [] } }) });
+  });
   await page.route('**/v1/grades/latest', async (route) => {
     await route.fulfill({
       status: 200,

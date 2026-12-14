@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 
-HTML = Path(__file__).resolve().parents[1].joinpath("progress.html").read_text()
+HTML = Path(__file__).resolve().parents[1].joinpath("index.html").read_text()
+PROGRESS_REDIRECT_HTML = Path(__file__).resolve().parents[1].joinpath("progress.html").read_text()
 FUNCS = [
     "esc", "spark", "grade", "impacts", "moveBlock", "badges",
     "renderKid", "renderClass", "selectedStudent", "progressMarkup", "tagsFor",
@@ -91,3 +92,7 @@ class ProgressPageKidTests(unittest.TestCase):
         self.assertIn("Ada line", ada_own)
         self.assertNotIn("Bea line", ada_own)
         self.assertNotIn("Biology", ada_own)
+
+    def test_progress_html_redirects_to_inline_help_tab(self):
+        self.assertIn("next.set('tab', 'help')", PROGRESS_REDIRECT_HTML)
+        self.assertIn("location.replace(target)", PROGRESS_REDIRECT_HTML)

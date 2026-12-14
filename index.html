@@ -5,1556 +5,63 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#f1f3f8">
     <meta name="color-scheme" content="light">
-    <title>Family Grade Dashboard</title>
+    <title>Grades</title>
     <link rel="stylesheet" href="tokens.css">
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        /* Compatibility aliases onto Option 2 tokens in tokens.css */
-        body {
-            --surface-card: var(--surface);
-            --surface-topbar: rgba(255, 255, 255, 0.86);
-            --border-card: var(--border);
-            --text-2: var(--text-muted);
-            --text-3: var(--text-muted);
-            --teal: var(--accent);
-            --teal-mid: var(--accent-dark);
-            --teal-soft: var(--accent-soft);
-            --teal-wash: var(--accent-soft);
-            --green: var(--grade-a);
-            --green-soft: var(--grade-a-bg);
-            --amber: var(--wait);
-            --amber-soft: var(--wait-bg);
-            --red: var(--missing);
-            --red-soft: var(--missing-bg);
-            --blue: var(--grade-b);
-            --g-ink: var(--text);
-            --g-muted: var(--text-muted);
-            --g-faint: var(--text-muted);
-            --g-paper: var(--surface);
-            --g-paper-soft: var(--bg);
-            --g-line: var(--border);
-            --g-forest: var(--accent);
-            --g-forest-dark: var(--accent-dark);
-            --g-forest-soft: var(--accent-soft);
-            --g-blue: var(--due);
-            --g-blue-soft: var(--due-bg);
-            --g-amber: var(--wait);
-            --g-amber-soft: var(--wait-bg);
-            --g-red: var(--missing);
-            --g-red-soft: var(--missing-bg);
-            --g-alert: var(--missing);
-            --radius: var(--radius-card);
-            --radius-sm: var(--radius-chip);
-            --radius-pill: 999px;
-            --radius-btn: var(--btn-radius);
-            --shadow-sm: var(--shadow-card);
-            --g-shadow: var(--shadow-card);
-            --btn-bg: var(--surface);
-            --btn-bg-hover: var(--bg);
-            --btn-border: var(--border-strong);
-            --btn-text: var(--text);
-            --btn-primary-text: var(--btn-primary-fg);
-            --btn-active-bg: var(--accent);
-            --btn-active-text: var(--accent-ink);
-            --touch-min: 3rem;
-            --top-bar-h: 74px;
-            --content-max: min(1680px, calc(100vw - 20px));
-            --row-pad-y: 16px;
-            --row-pad-x: 18px;
-            --font-sans: var(--font-body);
-            --fs-headline: var(--fs-h1);
-            --fs-h2: var(--fs-sec);
-            --fs-sub: var(--fs-body);
-            --fs-class: var(--fs-title);
-            --fs-course: var(--fs-title);
-            --fs-mark: 2.4rem;
-            --fs-pct: var(--fs-lead);
-            --fs-snap: var(--fs-body);
-            --fs-action: var(--fs-lead);
-            --fs-work: var(--fs-lead);
-            --fs-score: var(--fs-lead);
-            --fs-small: var(--fs-meta);
-            --fs-label: var(--fs-meta);
-            --fs-quiet: var(--fs-meta);
-            --g-fs-h2: var(--fs-sec);
-            --g-fs-sub: var(--fs-body);
-            --g-fs-note: var(--fs-meta);
-            --g-fs-course: var(--fs-title);
-            --g-fs-mark: 2.4rem;
-            --g-fs-pct: var(--fs-lead);
-            --g-fs-trend: var(--fs-meta);
-            --g-fs-meta: var(--fs-meta);
-            --g-fs-action: var(--fs-lead);
-            --g-fs-label: var(--fs-meta);
-            --g-fs-class: var(--fs-meta);
-            --g-fs-drawer: 1.75rem;
-            --g-fs-work: var(--fs-lead);
-            --g-fs-score: var(--fs-lead);
-            --g-fs-when: var(--fs-meta);
-        }
-
-        html {
-            font-size: 17px;
-            -webkit-text-size-adjust: 100%;
-            scroll-behavior: smooth;
-        }
-        @media (min-width: 1280px) { html { font-size: 18px; } }
-        @media (min-width: 1700px) { html { font-size: 22px; } }
-
-        @media (prefers-reduced-motion: reduce) {
-            html { scroll-behavior: auto; }
-            *, *::before, *::after {
-                animation-duration: 0.01ms !important;
-                transition-duration: 0.01ms !important;
-            }
-        }
-
-        body {
-            font-family: var(--font-body);
-            background: var(--bg);
-            color: var(--text);
-            font-size: var(--fs-body);
-            line-height: 1.4;
-            min-height: 100vh;
-            min-height: -webkit-fill-available;
-            -webkit-font-smoothing: antialiased;
-            -moz-osx-font-smoothing: grayscale;
-            padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-        }
-
-        /* ── Top bar ── */
-        .top-bar {
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            gap: 6px;
-            min-height: var(--top-bar-h);
-            padding: 8px 16px 10px;
-            padding-top: calc(8px + env(safe-area-inset-top, 0px));
-            background: var(--surface-topbar);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .top-bar-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        .top-bar-left { flex: 1 1 auto; min-width: 0; }
-
-        .top-bar-actions {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 8px;
-            flex: 0 0 auto;
-            min-width: 0;
-        }
-
-        .top-bar-title {
-            font-size: var(--fs-title);
-            font-weight: 650;
-            letter-spacing: -0.3px;
-            color: var(--text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .progress-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 2px;
-            margin-top: 6px;
-            min-height: 44px;
-            padding: 0 12px 0 14px;
-            border: 1px solid var(--border-strong);
-            border-radius: 999px;
-            background: var(--surface-2);
-            box-shadow: var(--shadow-sm);
-            color: var(--teal);
-            font-size: var(--fs-label);
-            font-weight: 700;
-            line-height: 1;
-            letter-spacing: -0.01em;
-            text-decoration: none;
-            white-space: nowrap;
-        }
-        .progress-link-chevron {
-            font-size: 1.35em;
-            font-weight: 650;
-            line-height: 1;
-        }
-        .progress-link:hover { background: var(--surface); }
-
-        .since-yesterday:empty,
-        .since-yesterday[hidden] { display: none; }
-
-        .last-updated {
-            display: block;
-            font-size: var(--fs-small);
-            color: var(--text-3);
-            margin-top: 1px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .last-updated.stale { color: var(--amber); font-weight: 600; }
-        .last-updated.very-stale { color: var(--red); font-weight: 600; }
-
-        .settings-btn {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 48px;
-            height: 48px;
-            border: 1px solid var(--border);
-            background: var(--surface-2);
-            color: var(--text-2);
-            cursor: pointer;
-            border-radius: var(--radius-sm);
-            flex-shrink: 0;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .settings-btn:hover { color: var(--text); background: var(--surface); }
-        .settings-btn svg { width: 18px; height: 18px; }
-
-        /* Shared year-progress (one bar for both kids; lives in sticky header chrome) */
-        .year-progress {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            width: 100%;
-            max-width: var(--content-max);
-            margin: 0 auto;
-        }
-        .year-progress[hidden] { display: none; }
-
-        .year-progress-chips {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-        }
-        .year-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            min-height: 32px;
-            padding: 4px 12px 4px 8px;
-            background: var(--surface-2);
-            border: 1px solid var(--border-strong);
-            border-radius: 999px;
-            font-size: var(--fs-small);
-            line-height: 1.2;
-            box-shadow: var(--shadow-sm);
-        }
-        .year-chip-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--teal);
-            flex-shrink: 0;
-        }
-        .year-chip-k {
-            font-weight: 700;
-            color: var(--teal);
-            letter-spacing: 0.02em;
-        }
-        .year-chip-v {
-            color: var(--text-2);
-            font-weight: 550;
-        }
-        .year-chip.soft {
-            background: transparent;
-            border-color: transparent;
-            box-shadow: none;
-            padding-left: 4px;
-        }
-        .year-chip.soft .year-chip-dot { background: var(--text-3); }
-        .year-chip.soft .year-chip-k { color: var(--text-3); }
-
-        .year-progress-track-wrap {
-            position: relative;
-            padding: 4px 0 16px;
-        }
-        .year-progress-track {
-            position: relative;
-            height: 6px;
-            border-radius: 999px;
-            background: rgba(40, 40, 35, 0.10);
-        }
-        .year-progress-fill {
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            border-radius: 999px;
-            background: var(--teal);
-        }
-        .year-progress-now {
-            position: absolute;
-            top: 50%;
-            width: 14px;
-            height: 14px;
-            margin-left: -7px;
-            transform: translateY(-50%);
-            border-radius: 50%;
-            background: var(--surface-2);
-            border: 3px solid var(--teal);
-            box-shadow: var(--shadow-sm);
-            z-index: 2;
-        }
-        .year-tick {
-            position: absolute;
-            top: 12px;
-            font-size: 11px;
-            font-weight: 650;
-            letter-spacing: 0.03em;
-            color: var(--text-3);
-            white-space: nowrap;
-        }
-        .year-tick::before {
-            content: "";
-            position: absolute;
-            left: 50%;
-            bottom: calc(100% + 4px);
-            width: 1px;
-            height: 8px;
-            background: rgba(40, 40, 35, 0.18);
-            transform: translateX(-50%);
-        }
-
-        body.summer-break .year-progress {
-            display: none !important;
-        }
-
-        /* ── Student switch (compact, right side of the sticky header row) ── */
-        .student-picker {
-            display: flex;
-            gap: 0;
-            background: var(--surface);
-            border-radius: 999px;
-            padding: 2px;
-            margin: 0;
-            border: 1px solid var(--border);
-            width: auto;
-            max-width: 100%;
-            flex: 0 0 auto;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .student-seg {
-            flex: 0 0 auto;
-            min-width: 0;
-            max-width: 9rem;
-            height: 30px;
-            padding: 0 12px;
-            border: none;
-            background: none;
-            color: var(--text-2);
-            font-size: var(--fs-label);
-            font-weight: 650;
-            line-height: 1;
-            letter-spacing: -0.01em;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            cursor: pointer;
-            border-radius: 999px;
-            transition: background 0.12s, color 0.12s, box-shadow 0.12s;
-        }
-
-        .student-seg:hover { color: var(--text); }
-        .student-seg.active {
-            background: var(--surface-2);
-            color: var(--teal);
-            box-shadow: var(--shadow-sm);
-        }
-
-        @media (max-width: 520px) {
-            .top-bar {
-                padding-left: 10px;
-                padding-right: 10px;
-            }
-
-            .top-bar-actions { gap: 6px; }
-
-            .student-seg {
-                max-width: 6.25rem;
-                padding: 0 8px;
-            }
-
-            .top-bar-row {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) auto;
-                align-items: center;
-                column-gap: 8px;
-                row-gap: 2px;
-            }
-            .top-bar-left { display: contents; }
-            .top-bar-title { grid-column: 1; grid-row: 1; }
-            .top-bar-actions { grid-column: 2; grid-row: 1; }
-            .progress-link { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-top: 2px; }
-            .last-updated { grid-column: 1 / -1; grid-row: 3; }
-        }
-
-        /* ── Main ── */
-        .main-content {
-            max-width: var(--content-max);
-            width: var(--content-max);
-            margin: 0 auto;
-            padding: 10px 0 20px;
-        }
-
-        .dashboard { display: none; }
-        .dashboard.active { display: block; }
-
-        .grade-a { color: var(--grade-a); }
-        .grade-b { color: var(--grade-b); }
-        .grade-c { color: var(--grade-c); }
-        .grade-d { color: var(--grade-d); }
-        .grade-f { color: var(--grade-f); }
-        .grade-none { color: var(--text-muted); }
-
-        .assn-status { font-size: var(--fs-label); color: var(--text-3); }
-        .assn-status.zero_weight { color: var(--text-3); }
-
-        /* ── Empty / loading ── */
-        .empty-state {
-            text-align: center;
-            padding: 40px 20px;
-            color: var(--text-3);
-            font-size: var(--fs-body);
-        }
-
-        .empty-state strong {
-            display: block;
-            color: var(--text);
-            margin-bottom: 6px;
-            font-size: var(--fs-title);
-        }
-
-        .loading-skeleton { padding: 8px 0; }
-
-        .skel {
-            background: linear-gradient(90deg, #ebe7df 25%, #f7f4ee 50%, #ebe7df 75%);
-            background-size: 200% 100%;
-            animation: shimmer 1.2s ease-in-out infinite;
-            border-radius: var(--radius);
-            box-shadow: var(--shadow-sm);
-        }
-
-        .skel-hero { height: 140px; margin-bottom: 14px; }
-        .skel-row { height: 88px; margin-bottom: 10px; border-radius: var(--radius); }
-
-        @keyframes shimmer {
-            0% { background-position: 100% 0; }
-            100% { background-position: -100% 0; }
-        }
-
-        .summer-break-banner {
-            background: var(--amber-soft);
-            border: 1px solid rgba(166, 124, 26, 0.22);
-            padding: 12px 14px;
-            margin: 12px auto 0;
-            max-width: var(--content-max);
-            width: var(--content-max);
-            font-size: var(--fs-meta);
-            color: var(--amber);
-            border-radius: var(--radius-sm);
-            box-shadow: var(--shadow-sm);
-        }
-
-        /* Only hide tonight sticky in summer */
-        body.summer-break .tonight-sticky {
-            display: none !important;
-        }
-
-        .empty-term-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 28px 24px;
-            box-shadow: var(--shadow-card);
-            text-align: left;
-        }
-
-        .empty-term-card h3 {
-            font-size: var(--fs-title);
-            font-weight: 650;
-            letter-spacing: -0.3px;
-            color: var(--text);
-            margin-bottom: 8px;
-        }
-
-        .empty-term-card p {
-            font-size: var(--fs-body);
-            color: var(--text-2);
-            line-height: 1.5;
-            max-width: 40em;
-        }
-
-        .empty-term-card .resume {
-            margin-top: 14px;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 10px 14px;
-            background: var(--teal-wash);
-            color: var(--teal);
-            border-radius: 999px;
-            font-size: var(--fs-small);
-            font-weight: 600;
-        }
-
-        /* ── Settings ── */
-        .settings-overlay {
-            position: fixed;
-            inset: 0;
-            z-index: 200;
-            background: rgba(40, 40, 35, 0.35);
-            display: none;
-            align-items: flex-end;
-            justify-content: center;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        .settings-overlay.open { display: flex; }
-
-        .settings-drawer {
-            width: 100%;
-            max-width: 100%;
-            max-height: min(80vh, 640px);
-            background: var(--surface-2);
-            border-radius: 20px 20px 0 0;
-            padding: 18px 18px calc(20px + env(safe-area-inset-bottom, 0px));
-            border: 1px solid var(--border-strong);
-            border-bottom: none;
-            overflow-y: auto;
-            box-shadow: var(--shadow-raised);
-            /* Stay in normal flex flow — do not offset with top/right */
-            position: relative;
-            top: auto;
-            right: auto;
-            bottom: auto;
-            left: auto;
-            margin: 0;
-            flex-shrink: 0;
-        }
-
-        .settings-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 16px;
-        }
-
-        .settings-header h2 {
-            font-size: var(--fs-title);
-            font-weight: 650;
-        }
-
-        .settings-close {
-            width: 44px;
-            height: 44px;
-            border: none;
-            background: var(--bg);
-            color: var(--text-2);
-            border-radius: 10px;
-            font-size: 22px;
-            line-height: 1;
-            cursor: pointer;
-        }
-
-        .settings-section { margin-bottom: 18px; }
-        .settings-section h3 {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--text-3);
-            margin-bottom: 10px;
-        }
-
-        .settings-hint {
-            font-size: var(--fs-small);
-            color: var(--text-3);
-            line-height: 1.4;
-            margin-top: 6px;
-        }
-
-        .kbd-hint {
-            margin-top: 6px;
-            font-size: var(--fs-small);
-            color: var(--text-3);
-        }
-
-        .kbd-hint kbd {
-            display: inline-block;
-            padding: 2px 6px;
-            border-radius: 4px;
-            border: 1px solid var(--border-strong);
-            background: var(--bg);
-            font-size: var(--fs-label);
-            font-family: inherit;
-        }
-
-        /* ── Focus ── */
-        :focus-visible {
-            outline: 3px solid var(--teal);
-            outline-offset: 2px;
-        }
-        .class-row-btn:focus-visible {
-            outline-offset: -3px;
-            border-radius: var(--radius);
-        }
-
-        /* ── Desktop settings modal ── */
-        @media (min-width: 1100px) {
-            .settings-overlay {
-                align-items: center;
-                justify-content: center;
-                padding: 24px;
-            }
-
-            .settings-drawer {
-                width: min(480px, calc(100vw - 48px));
-                max-height: min(80vh, 640px);
-                border-radius: 18px;
-                border: 1px solid var(--border-strong);
-                position: relative;
-                top: auto;
-                right: auto;
-                bottom: auto;
-                left: auto;
-                margin: 0;
-            }
-        }
-
-        @media (min-width: 1500px) {
-            :root {
-                --content-max: min(1840px, calc(100vw - 36px));
-                --fs-headline: 40px;
-            }
-        }
-
-        #lockScreen {
-            position: fixed;
-            inset: 0;
-            z-index: 200;
-            display: grid;
-            place-items: center;
-            padding: 24px;
-            background: var(--bg);
-        }
-
-        #lockScreen[hidden] { display: none; }
-
-        .lock-card {
-            width: min(420px, 100%);
-            padding: 28px 24px;
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow-card);
-        }
-
-        .lock-card h1 {
-            font-size: var(--fs-title);
-            font-weight: 650;
-            letter-spacing: -0.3px;
-            margin-bottom: 8px;
-        }
-
-        .lock-card p {
-            color: var(--text-2);
-            font-size: var(--fs-meta);
-            line-height: 1.45;
-            margin-bottom: 18px;
-        }
-
-        .lock-card label[for="pinInput"] {
-            display: block;
-            font-size: var(--fs-label);
-            font-weight: 650;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--text-3);
-            margin-bottom: 8px;
-        }
-
-        .lock-card input[type="password"] {
-            width: 100%;
-            min-height: var(--touch-min);
-            padding: 12px 14px;
-            border: 1px solid var(--border-strong);
-            border-radius: 12px;
-            background: var(--surface);
-            color: var(--text);
-            font-size: var(--fs-body);
-        }
-
-        .lock-remember {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 14px 0 18px;
-            color: var(--text-2);
-            font-size: var(--fs-small);
-        }
-
-        .lock-card button[type="submit"] {
-            width: 100%;
-            min-height: var(--touch-min);
-            border: none;
-            border-radius: 12px;
-            background: var(--teal);
-            color: #fff;
-            font-size: var(--fs-body);
-            font-weight: 650;
-            cursor: pointer;
-        }
-
-        .lock-error {
-            margin-top: 12px;
-            color: var(--red);
-            font-size: var(--fs-small);
-        }
-
-        .settings-lock {
-            width: 100%;
-            min-height: 48px;
-            border: 1px solid var(--border-strong);
-            border-radius: 12px;
-            background: var(--bg);
-            color: var(--text);
-            font-size: var(--fs-small);
-            font-weight: 650;
-            cursor: pointer;
-        }
-
-        /* ── Official v1 glance (uses unified :root tokens) ── */
-        .glance {
-            max-width: 1480px;
-            margin: 0 auto;
-            padding: 8px 0 28px;
-        }
-        .glance button, .glance a { font: inherit; }
-        .glance button { color: inherit; }
-        .glance-card {
-            border: 1px solid var(--border-card);
-            border-radius: var(--radius-card);
-            background: var(--surface-card);
-            box-shadow: var(--g-shadow);
-        }
-        .glance-section-head {
-            display: flex;
-            gap: 14px;
-            align-items: flex-start;
-            justify-content: space-between;
-            padding: 22px 24px 17px;
-        }
-        .glance-section-head h2 {
-            margin: 0 0 4px;
-            font-size: var(--g-fs-h2);
-            line-height: 1.15;
-            letter-spacing: -.035em;
-            color: var(--g-ink);
-        }
-        .glance-section-head p {
-            margin: 0;
-            color: var(--g-muted);
-            font-size: var(--g-fs-sub);
-            line-height: 1.4;
-        }
-        .glance-tap-note {
-            color: var(--g-faint);
-            font-size: var(--g-fs-note);
-            font-weight: 700;
-            white-space: nowrap;
-        }
-        .glance-standing { overflow: visible; }
-        .glance-grade-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-            gap: 12px;
-            padding: 0 16px 16px;
-        }
-        .glance-standing.is-line .glance-grade-grid {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 10px;
-            overflow-x: auto;
-        }
-        .glance-standing.is-line .glance-grade {
-            min-width: 148px;
-            flex: 1 0 148px;
-        }
-        .glance-grade {
-            min-height: 168px;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            padding: 18px 18px 16px;
-            border: 1px solid var(--g-line);
-            border-radius: 16px;
-            background: #fffefa;
-            cursor: pointer;
-            text-align: left;
-            width: 100%;
-        }
-        .glance-grade:hover { background: #f7faf7; }
-        .glance-course {
-            display: block;
-            min-height: 40px;
-            color: #42514a;
-            font-size: var(--g-fs-course);
-            font-weight: 750;
-            line-height: 1.25;
-        }
-        .glance-mark-row {
-            display: flex;
-            align-items: baseline;
-            gap: 7px;
-            margin: 12px 0 10px;
-        }
-        .glance-mark {
-            color: var(--text-3);
-            font-size: var(--g-fs-mark);
-            font-weight: 850;
-            line-height: .9;
-            letter-spacing: -.07em;
-        }
-        .glance-mark.grade-a { color: var(--teal); }
-        .glance-mark.grade-b { color: var(--green); }
-        .glance-mark.grade-c { color: var(--amber); }
-        .glance-mark.grade-d,
-        .glance-mark.grade-f { color: var(--red); }
-        .glance-mark.grade-none { color: var(--text-3); }
-        .glance-pct { color: var(--g-muted); font-size: var(--g-fs-pct); font-weight: 750; }
-        .glance-was {
-            display: block;
-            margin-top: 6px;
-            font-size: 14px;
-            font-weight: 750;
-            line-height: 1.35;
-        }
-        .glance-was.down { color: #9c483b; }
-        .glance-was.up { color: #155c4b; }
-        .glance-was[hidden] { display: none; }
-        .glance-counts {
-            display: block;
-            margin-top: auto;
-            padding-top: 8px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-note);
-            font-weight: 750;
-            line-height: 1.35;
-        }
-        .glance-counts .miss,
-        .glance-drawer-kicker .miss { color: var(--red); }
-        .glance-counts span,
-        .glance-drawer-kicker span { white-space: nowrap; }
-        .glance-trend {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-trend);
-            font-weight: 750;
-        }
-        .glance-trend-symbol {
-            display: grid;
-            place-items: center;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            font-size: 15px;
-            line-height: 1;
-        }
-        .glance-trend.up .glance-trend-symbol { color: var(--g-forest); background: var(--g-forest-soft); }
-        .glance-trend.down .glance-trend-symbol { color: var(--g-red); background: var(--g-red-soft); }
-        .glance-trend.flat .glance-trend-symbol { color: var(--g-blue); background: var(--g-blue-soft); }
-        .glance-trend.none .glance-trend-symbol { color: var(--g-faint); background: #eef0ec; }
-        .glance-facts { overflow: hidden; margin-bottom: 14px; }
-        .glance-action-icon.fact { color: var(--g-amber); background: var(--g-amber-soft); }
-        .glance-insights { margin-bottom: 14px; min-width: 0; max-width: 100%; }
-        .glance-insights > *, .glance-insight-list, .glance-insight-row,
-        .glance-drawer-top > div { min-width: 0; }
-        .glance-insight-class,
-        .glance-insight-story,
-        .glance-local-story {
-            white-space: normal;
-            overflow-wrap: anywhere;
-            word-break: normal;
-            max-width: 100%;
-        }
-        .glance-insight-list { padding: 0 24px 18px; }
-        .glance-insight-row {
-            padding: 10px 0;
-            border-top: 1px solid rgba(111, 128, 118, .16);
-        }
-        .glance-insight-head {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 4px 8px;
-            min-width: 0;
-        }
-        .glance-insight-class {
-            display: block;
-            color: var(--g-ink);
-            font-size: var(--g-fs-note);
-            font-weight: 750;
-        }
-        .glance-insight-tag {
-            flex: none;
-            padding: 1px 8px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 750;
-            line-height: 1.5;
-            white-space: nowrap;
-        }
-        .glance-insight-tag.win { color: var(--g-forest); background: var(--g-forest-soft); }
-        .glance-insight-tag.risk { color: var(--g-amber); background: var(--g-amber-soft); }
-        .glance-insight-story,
-        .glance-local-story {
-            margin: 3px 0 0;
-            color: var(--g-muted);
-            font-size: var(--g-fs-sub);
-            line-height: 1.45;
-        }
-        .glance-local-story { margin: 8px 0 0; color: var(--g-ink); }
-        .glance-insight-letter { color: var(--g-ink); font-size: var(--g-fs-note); font-weight: 750; }
-        .glance-insight-letter::before { content: "\00b7"; margin-right: 8px; color: var(--g-faint); }
-        .glance-insight-bullets {
-            margin: 3px 0 0;
-            padding-left: 18px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-sub);
-            line-height: 1.45;
-        }
-        .glance-local-story .glance-insight-bullets { margin: 0; color: var(--g-ink); }
-        .glance-insight-bullets li { overflow-wrap: anywhere; }
-        .glance-bands {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            margin-bottom: 22px;
-        }
-        .glance-band { overflow: hidden; }
-        .glance-band .glance-section-head { padding-bottom: 14px; }
-        .glance-band-empty {
-            padding: 4px 24px 20px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-sub);
-            font-weight: 650;
-            line-height: 1.4;
-        }
-        .glance-week-group + .glance-week-group .glance-week-label {
-            border-top: 1px solid var(--g-line);
-            margin-top: 2px;
-        }
-        .glance-week-label {
-            padding: 12px 24px 4px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-meta);
-            font-weight: 800;
-            letter-spacing: .01em;
-            line-height: 1.35;
-        }
-        .glance-week-group:first-child .glance-week-label { padding-top: 4px; }
-        .glance-week-group .glance-action-list { border-top: 0; }
-        .glance-tonight { margin-bottom: 22px; overflow: hidden; }
-        .glance-tonight-meta {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            min-height: 27px;
-            padding: 0 24px 15px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-meta);
-            font-weight: 650;
-        }
-        .glance-live-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #3e9a70;
-            box-shadow: 0 0 0 4px #e2f3e9;
-        }
-        .glance-action-list { display: grid; border-top: 1px solid var(--g-line); }
-        .glance-action {
-            width: 100%;
-            min-height: 97px;
-            display: grid;
-            grid-template-columns: auto minmax(0, 1fr) auto;
-            align-items: center;
-            gap: 14px;
-            padding: 15px 24px;
-            border: 0;
-            border-bottom: 1px solid var(--g-line);
-            background: transparent;
-            cursor: pointer;
-            text-align: left;
-        }
-        .glance-action:last-child { border-bottom: 0; }
-        .glance-action:hover { background: #fbfcfa; }
-        .glance-action-icon {
-            width: 37px;
-            height: 37px;
-            display: grid;
-            place-items: center;
-            border-radius: 11px;
-            font-size: var(--g-fs-action);
-            font-weight: 900;
-        }
-        .glance-action-icon.today { color: var(--g-amber); background: var(--g-amber-soft); }
-        .glance-action-icon.tomorrow, .glance-action-icon.forecast, .glance-action-icon.later, .glance-action-icon.due_soon { color: var(--g-blue); background: var(--g-blue-soft); }
-        .glance-action-icon.missing { color: var(--g-red); background: var(--g-red-soft); }
-        .glance-action-icon.weekend { color: var(--g-forest); background: var(--g-forest-soft); }
-        .glance-action-label {
-            display: block;
-            margin-bottom: 2px;
-            color: var(--g-muted);
-            font-size: var(--g-fs-label);
-            font-weight: 800;
-            letter-spacing: .01em;
-            line-height: 1.35;
-            white-space: normal;
-        }
-        .glance-action-title {
-            display: block;
-            overflow: hidden;
-            color: var(--g-ink);
-            font-size: var(--g-fs-action);
-            font-weight: 800;
-            letter-spacing: -.02em;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .glance-action-class {
-            display: block;
-            margin-top: 2px;
-            overflow: hidden;
-            color: var(--g-muted);
-            font-size: var(--g-fs-class);
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .glance-action.is-class .glance-action-class { display: none; }
-        .glance-action-icon.today-done { color: var(--g-forest); background: var(--g-forest-soft); }
-        .glance-chevron { color: #839088; font-size: 22px; font-weight: 400; }
-        .glance-weekend {
-            margin-top: 0;
-            border-top: 1px solid #d9ebe0;
-            background: #f8fcf9;
-        }
-        .glance-weekend-heading {
-            padding: 15px 18px 13px;
-            background: #eff8f2;
-            color: var(--g-forest-dark);
-        }
-        .glance-weekend-heading strong {
-            display: block;
-            margin-bottom: 3px;
-            font-size: var(--g-fs-sub);
-            letter-spacing: -.02em;
-        }
-        .glance-weekend-heading span { font-size: var(--g-fs-meta); line-height: 1.35; }
-        .glance-empty {
-            min-height: 168px;
-            display: grid;
-            place-items: center;
-            padding: 28px;
-            border-top: 1px solid var(--g-line);
-            color: var(--g-forest-dark);
-            text-align: center;
-        }
-        .glance-empty-icon {
-            width: 38px;
-            height: 38px;
-            display: grid;
-            place-items: center;
-            margin: 0 auto 11px;
-            border-radius: 50%;
-            background: var(--g-forest-soft);
-            font-size: 18px;
-        }
-        .glance-empty strong { display: block; margin-bottom: 4px; font-size: var(--g-fs-action); letter-spacing: -.02em; }
-        .glance-empty span { color: var(--g-muted); font-size: var(--g-fs-sub); }
-        body.glance-home .tonight-sticky { display: none !important; }
-
-        .glance-scrim {
-            position: fixed;
-            inset: 0;
-            z-index: 220;
-            background: rgba(17, 28, 23, .33);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity .2s ease;
-        }
-        .glance-scrim.open { opacity: 1; pointer-events: auto; }
-        .glance-drawer {
-            position: fixed;
-            z-index: 230;
-            top: 0;
-            right: 0;
-            bottom: 0;
-            width: min(50vw, 720px);
-            display: flex;
-            flex-direction: column;
-            padding: 25px;
-            border-left: 1px solid var(--g-line, #dfe3dc);
-            background: #fffefa;
-            box-shadow: -16px 0 44px rgba(22, 38, 30, .16);
-            transform: translateX(105%);
-            transition: transform .24s cubic-bezier(.2, .8, .2, 1);
-            color: #1d2420;
-        }
-        .glance-drawer.open { transform: translateX(0); }
-        .glance-drawer-top {
-            display: flex;
-            align-items: flex-start;
-            gap: 16px;
-            justify-content: space-between;
-            flex-shrink: 0;
-            padding-top: env(safe-area-inset-top, 0px);
-        }
-        .glance-drawer-kicker {
-            margin: 0 0 6px;
-            color: #155c4b;
-            font-size: var(--g-fs-label);
-            font-weight: 850;
-            letter-spacing: .02em;
-            line-height: 1.35;
-        }
-        .glance-drawer h2 {
-            margin: 0 0 2px;
-            font-size: var(--g-fs-drawer);
-            line-height: 1.04;
-            letter-spacing: -.05em;
-        }
-        .glance-drawer-class {
-            margin: 0;
-            color: #617069;
-            font-size: var(--g-fs-class);
-            font-weight: 700;
-        }
-        .glance-history {
-            display: inline-flex;
-            align-items: center;
-            margin-top: 8px;
-            min-height: 44px;
-            color: #155c4b;
-            font-size: 16px;
-            font-weight: 750;
-            line-height: 1.2;
-            text-decoration: underline;
-            text-underline-offset: 3px;
-        }
-        .glance-history[hidden] { display: none; }
-        .glance-close {
-            width: 40px;
-            height: 40px;
-            display: grid;
-            place-items: center;
-            flex: 0 0 40px;
-            border: 1px solid #dfe3dc;
-            border-radius: 50%;
-            background: #fffdfa;
-            color: #617069;
-            cursor: pointer;
-            font-size: 24px;
-            line-height: 1;
-        }
-        .glance-drawer-body { overflow: auto; padding: 28px 2px 8px; }
-        .glance-detail {
-            padding: 17px;
-            border: 1px solid #dfe3dc;
-            border-radius: 15px;
-            background: #f7f5f0;
-            margin-bottom: 13px;
-        }
-        .glance-detail-label {
-            display: block;
-            margin-bottom: 7px;
-            color: #87938d;
-            font-size: var(--g-fs-note);
-            font-weight: 850;
-            letter-spacing: .09em;
-            text-transform: uppercase;
-        }
-        .glance-teacher-words {
-            margin: 0;
-            color: #33443b;
-            font-size: var(--g-fs-work);
-            line-height: 1.45;
-        }
-        .glance-timeline { display: grid; }
-        .glance-timeline-row {
-            position: relative;
-            padding: 3px 0 17px 25px;
-            border-left: 2px solid #d7e5dc;
-        }
-        .glance-timeline-row:last-child { padding-bottom: 0; border-left-color: transparent; }
-        .glance-timeline-row::before {
-            content: "";
-            position: absolute;
-            left: -6px;
-            top: 5px;
-            width: 10px;
-            height: 10px;
-            border: 2px solid #fffefa;
-            border-radius: 50%;
-            background: #155c4b;
-            box-shadow: 0 0 0 1px #9ccbb7;
-        }
-        .glance-timeline-row.aeries::before { background: #2b5f80; box-shadow: 0 0 0 1px #a8cada; }
-        .glance-timeline-source {
-            display: block;
-            margin-bottom: 3px;
-            font-size: 14px;
-            font-weight: 820;
-        }
-        .glance-timeline-status {
-            display: block;
-            color: #617069;
-            font-size: 14px;
-            line-height: 1.42;
-        }
-        .glance-work-list { display: grid; }
-        .glance-work {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: 8px 14px;
-            align-items: start;
-        }
-        .glance-work-name {
-            color: #1d2420;
-            font-size: var(--g-fs-work);
-            font-weight: 800;
-            letter-spacing: -.02em;
-            line-height: 1.3;
-        }
-        .glance-work-score {
-            color: #1d2420;
-            font-size: var(--g-fs-score);
-            font-weight: 800;
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-        }
-        .glance-work-score.awaiting { color: #617069; font-weight: 750; }
-        .glance-work-score.grade-a { color: var(--teal); }
-        .glance-work-score.grade-b { color: var(--green); }
-        .glance-work-score.grade-c { color: var(--amber); }
-        .glance-work-score.grade-d,
-        .glance-work-score.grade-f { color: var(--red); }
-        .glance-work-score.grade-none { color: var(--text-3); }
-        .glance-work-prose {
-            grid-column: 1 / -1;
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: start;
-            gap: 6px 10px;
-        }
-        .glance-work-desc {
-            margin: 0;
-            color: #33443b;
-            font-size: var(--g-fs-sub);
-            line-height: 1.42;
-            display: -webkit-box;
-            -webkit-line-clamp: 1;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .glance-work-prose.is-open .glance-work-desc {
-            display: block;
-            overflow: visible;
-            white-space: pre-wrap;
-        }
-        .glance-work-caret {
-            display: none;
-            width: 28px;
-            height: 28px;
-            margin: -4px -4px 0 0;
-            border: 0;
-            border-radius: 8px;
-            background: transparent;
-            color: #617069;
-            font-size: 16px;
-            line-height: 1;
-            cursor: pointer;
-        }
-        .glance-work-prose.has-more .glance-work-caret { display: grid; place-items: center; }
-        .glance-work-prose.is-open .glance-work-caret { transform: rotate(180deg); }
-        .glance-work-when {
-            grid-column: 1 / -1;
-            margin: -4px 0 0;
-            color: #26332c;
-            font-size: var(--fs-meta);
-            font-weight: 650;
-            letter-spacing: -.01em;
-            line-height: 1.35;
-            text-wrap: pretty;
-        }
-        .glance-work-status {
-            grid-column: 1 / -1;
-            margin: 0;
-            color: #617069;
-            font-size: var(--g-fs-when);
-            font-weight: 750;
-        }
-        .glance-work-when.late,
-        .glance-work-status.missing { color: #9b3b2d; }
-        /* Quiet footer line: never below the --fs-label caption floor. */
-        .glance-work-tags {
-            grid-column: 1 / -1;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 2px 10px;
-            min-width: 0;
-            margin: 2px 0 0;
-            font-size: var(--fs-label);
-            line-height: 1.35;
-        }
-        .glance-work-tag {
-            max-width: 100%;
-            color: #617069;
-            font-size: var(--fs-label);
-            font-weight: 650;
-            overflow-wrap: anywhere;
-        }
-        .glance-work-tag.summative { color: #2f6352; }
-        .glance-work-tag.formative { color: #3d6178; }
-        .glance-work-tags .assn-status {
-            margin: 0;
-            font-size: var(--fs-label);
-            font-weight: 650;
-        }
-        .glance-work-tag.zero_weight {
-            padding: 0 6px;
-            border: 1px dashed #c3cbc6;
-            border-radius: 6px;
-            color: var(--text-3);
-        }
-        .glance-work-top {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            color: #1d6b53;
-            font-size: var(--fs-label);
-            font-weight: 750;
-            white-space: nowrap;
-        }
-        .glance-work-top::before {
-            content: "";
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-        .glance-work-split {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 4px 2px 10px;
-        }
-        .glance-work-split::before,
-        .glance-work-split::after {
-            content: "";
-            flex: 1;
-            height: 1px;
-            background: #d3ddd6;
-        }
-        .glance-work-split span {
-            color: #87938d;
-            font-size: var(--g-fs-note);
-            font-weight: 850;
-            letter-spacing: .06em;
-            text-transform: uppercase;
-            white-space: nowrap;
-        }
-        .glance-work-group:first-child .glance-work-split { margin-top: 0; }
-        .glance-work-group:first-child .glance-work-split::before { display: none; }
-
-        @media (max-width: 620px) {
-            .glance-section-head { padding: 19px 18px 15px; }
-            .glance-tap-note { display: none; }
-            .glance-standing.is-line .glance-grade-grid,
-            .glance-grade-grid {
-                display: flex;
-                flex-direction: column;
-                flex-wrap: nowrap;
-                gap: 8px;
-                overflow: visible;
-                padding: 0 12px 12px;
-            }
-            .glance-standing.is-line .glance-grade,
-            .glance-grade {
-                min-width: 0;
-                flex: none;
-                min-height: 0;
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) 3.25rem 3.6rem 2rem;
-                grid-template-rows: auto auto;
-                align-items: center;
-                column-gap: 10px;
-                row-gap: 6px;
-                padding: 14px 16px;
-            }
-            .glance-course { min-height: 0; font-size: 18px; grid-column: 1; grid-row: 1; }
-            .glance-mark-row {
-                display: contents;
-                margin: 0;
-            }
-            .glance-mark {
-                grid-column: 2;
-                grid-row: 1;
-                width: 100%;
-                font-size: 36px;
-                text-align: left;
-                font-variant-numeric: tabular-nums;
-            }
-            .glance-pct {
-                grid-column: 3;
-                grid-row: 1;
-                width: 100%;
-                font-size: 16px;
-                text-align: right;
-                font-variant-numeric: tabular-nums;
-            }
-            .glance-trend {
-                grid-column: 4;
-                grid-row: 1;
-                width: 2rem;
-                height: 2rem;
-                justify-content: center;
-                align-items: center;
-            }
-            .glance-trend-text { display: none; }
-            .glance-was {
-                grid-column: 1 / -1;
-                grid-row: 2;
-                font-size: 13.5px;
-                font-weight: 750;
-                line-height: 1.35;
-            }
-            .glance-was.down { color: #9c483b; }
-            .glance-was.up { color: #155c4b; }
-            .glance-was[hidden] { display: none; }
-            .glance-grade:has(.glance-was:not([hidden])) .glance-counts { grid-row: 3; }
-            .glance-counts { grid-column: 1 / -1; grid-row: 2; margin-top: 2px; padding-top: 0; }
-            .glance-tonight-meta { padding-left: 18px; padding-right: 18px; }
-            .glance-band-empty { padding-left: 18px; padding-right: 18px; }
-            .glance-week-label { padding-left: 18px; padding-right: 18px; }
-            .glance-action { gap: 11px; padding: 14px 18px; }
-            .glance-action-title { font-size: 19px; }
-            .glance-drawer {
-                top: calc(env(safe-area-inset-top, 0px) + 12px);
-                bottom: 0;
-                width: 100%;
-                height: auto;
-                max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) auto;
-                align-content: start;
-                overflow-x: hidden;
-                overflow-y: auto;
-                padding: 17px;
-                border: 1px solid #dfe3dc;
-                border-radius: 22px 22px 0 0;
-                transform: translateY(105%);
-            }
-            .glance-drawer.open { transform: translateY(0); }
-            .glance-drawer-top {
-                display: contents;
-                padding-top: 0;
-            }
-            .glance-drawer-top > div {
-                grid-column: 1;
-                grid-row: 1;
-            }
-            .glance-close {
-                position: sticky;
-                top: 0;
-                z-index: 2;
-                grid-column: 2;
-                grid-row: 1 / span 2;
-                align-self: start;
-                justify-self: end;
-                margin-left: 12px;
-            }
-            .glance-drawer-body {
-                grid-column: 1 / -1;
-                grid-row: 2;
-                overflow: visible;
-                padding-top: 19px;
-            }
-            .glance-drawer h2 { font-size: 28px; }
-        }
-    </style>
+    <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <div id="lockScreen">
+<body class="opt2">
+    <div id="lockScreen" class="lock-screen">
         <form class="lock-card" id="lockForm">
-            <h1>Grade Dashboard</h1>
-            <p>Family grades stay behind the household PIN now. Type it to open the board.</p>
-            <label for="pinInput">Family PIN</label>
-            <input id="pinInput" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
-            <label class="lock-remember">
-                <input type="checkbox" id="keepUnlocked" checked>
-                Keep me unlocked on this computer
-            </label>
-            <button type="submit" id="unlockBtn">Open grades</button>
-            <p class="lock-error" id="lockError" hidden></p>
+            <h1>Grades</h1>
+            <p>Family grades stay behind the household PIN. Type it to open the board.</p>
+            <div class="lock-form">
+                <label for="pinInput">Family PIN</label>
+                <input id="pinInput" class="pin-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+                <label class="lock-keep">
+                    <input type="checkbox" id="keepUnlocked" checked>
+                    <span>Keep me unlocked on this computer</span>
+                </label>
+                <button type="submit" id="unlockBtn" class="btn btn-primary btn-block">Open grades</button>
+                <p class="lock-error" id="lockError" hidden></p>
+            </div>
         </form>
     </div>
 
-    <header class="top-bar">
-        <div class="top-bar-row">
-            <div class="top-bar-left">
-                <div class="top-bar-title" id="topBarTitle">Grade Dashboard</div>
-                <a class="progress-link" id="progressLink" href="progress.html">Progress &amp; history<span class="progress-link-chevron" aria-hidden="true">›</span></a>
-                <span class="last-updated" id="lastUpdated"></span>
-            </div>
-            <div class="top-bar-actions">
-                <div class="student-picker" id="studentPicker" aria-label="Switch student"></div>
-                <button class="settings-btn" id="settingsBtn" aria-label="Settings">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
-                    </svg>
+    <div class="app" id="appShell" hidden>
+        <header class="topbar">
+            <div class="kid-switch" id="kidSwitch" role="tablist" aria-label="Switch student"></div>
+            <div class="topbar-actions">
+                <button class="icon-btn" id="settingsBtn" type="button" aria-label="About this data">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
                 </button>
             </div>
-        </div>
-        <div class="year-progress" id="yearProgress" hidden></div>
-    </header>
+            <p class="status" id="statusLine"><span class="dot" id="statusDot"></span><span id="statusText">Loading grades…</span></p>
+        </header>
 
-    <div class="main-content">
-        <div id="dashboards">
-            <div class="loading-skeleton" id="loadingSkeleton">
-                <div class="skel skel-hero"></div>
-                <div class="skel skel-row"></div>
-                <div class="skel skel-row"></div>
-                <div class="skel skel-row"></div>
-                <div class="skel skel-row"></div>
-            </div>
+        <div class="scroll" id="scrollArea">
+            <main class="content" id="mainContent"></main>
         </div>
+
+        <nav class="tabs" id="tabNav" aria-label="Main">
+            <div class="brand"><span class="logo">A</span>Grades</div>
+            <button type="button" class="tab on" data-tab="home" aria-current="page">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+                <span>Home</span>
+            </button>
+            <button type="button" class="tab" data-tab="upcoming">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+                <span>Upcoming</span>
+                <span class="count" id="upcomingBadge" hidden>0</span>
+            </button>
+            <button type="button" class="tab" data-tab="done">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.9 2.9 5.4-5.7"/></svg>
+                <span>Done</span>
+            </button>
+            <button type="button" class="tab" data-tab="help">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8M12 16.8v.1"/></svg>
+                <span>Help</span>
+            </button>
+        </nav>
     </div>
 
     <div class="glance-scrim" id="glanceScrim" hidden></div>
@@ -1592,27 +99,6 @@
             <div class="glance-work-list" id="glanceWorkList" hidden></div>
         </div>
     </aside>
-
-    <div class="settings-overlay" id="settingsOverlay">
-        <div class="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
-            <div class="settings-header">
-                <h2>Settings</h2>
-                <button class="settings-close" id="settingsClose" aria-label="Close">&times;</button>
-            </div>
-            <div class="settings-section">
-                <h3>Shortcuts</h3>
-                <p class="kbd-hint">
-                    <kbd>1</kbd> / <kbd>2</kbd> switch student ·
-                    <kbd>Esc</kbd> close settings
-                </p>
-                <p class="settings-hint">Type and layout scale up automatically on larger screens for desk and car use.</p>
-            </div>
-            <div class="settings-section">
-                <h3>Lock</h3>
-                <button type="button" class="settings-lock" id="lockBtn">Lock dashboard</button>
-            </div>
-        </div>
-    </div>
 
     <script>
         const REFRESH_MS = 30 * 60 * 1000;
@@ -1913,10 +399,11 @@
         // The mini's local write-ups from GET /v1/grades/insights, or null.
         let localInsights = null;
         let progressDoc = null;
+        let workDoc = null;
 
         async function loadData() {
             if (location.protocol === 'file:') {
-                document.getElementById('dashboards').innerHTML = `
+                (document.getElementById('mainContent') || document.body).innerHTML = `
                     <div class="empty-state">
                         <strong>Open via a local server</strong>
                         <p style="max-width:28em;margin:0 auto;line-height:1.5">
@@ -1946,9 +433,10 @@
                 if (!resp.ok) throw new Error(payload.error || 'No data');
                 localInsights = await loadLocalInsights(token);
                 progressDoc = await loadProgressDoc(token);
+                workDoc = await loadWorkDoc(token);
                 return payload.latest || payload;
             } catch (e) {
-                document.getElementById('dashboards').innerHTML = `
+                (document.getElementById('mainContent') || document.body).innerHTML = `
                     <div class="empty-state">
                         <strong>Grades didn’t load</strong>
                         <p>Try again in a few minutes. If it keeps happening, the scrape may still be running.</p>
@@ -3921,6 +2409,7 @@
                 const course = item.course || (item.drawer && item.drawer.course) || '';
                 if (course) {
                     historyLink.href = standingHistoryHref(student, course);
+                    historyLink.dataset.course = course;
                     historyLink.hidden = false;
                 } else {
                     historyLink.hidden = true;
@@ -3966,63 +2455,751 @@
             if (glanceLastFocus && glanceLastFocus.focus) glanceLastFocus.focus();
         }
 
-        function setupGlanceDrawer() {
-            const dashboardsEl = document.getElementById('dashboards');
-            dashboardsEl.addEventListener('click', (e) => {
-                const history = e.target.closest('[data-progress]');
-                if (history) {
-                    const dash = history.closest('.dashboard');
-                    const idx = dash ? Number(String(dash.id || '').replace('dashboard-', '')) : activeStudentIndex;
-                    rememberStudent(idx);
-                    const student = currentData && currentData.students && currentData.students[idx];
-                    const sn = student && student.sn != null ? String(student.sn) : '';
-                    const query = sn ? '?student=' + encodeURIComponent(sn) : '';
-                    location.href = 'progress.html' + query + '#' + encodeURIComponent(history.dataset.progress);
-                    return;
-                }
-                const btn = e.target.closest('[data-glance]');
-                if (!btn) return;
-                const dash = btn.closest('.dashboard');
-                const idx = dash ? Number(String(dash.id || '').replace('dashboard-', '')) : activeStudentIndex;
-                openGlanceDrawer(glanceItemById(idx, btn.dataset.glance), btn);
+        let activeTab = 'home';
+        let upcomingFilter = 'all';
+        let doneClassFilter = 'all';
+        let progressCourse = '';
+
+        async function loadWorkDoc(token) {
+            try {
+                const resp = await fetch(apiBase() + '/v1/docs/aeries/work', {
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+                });
+                if (!resp.ok) return null;
+                const body = await resp.json().catch(() => ({}));
+                const doc = body && body.doc;
+                return doc && Array.isArray(doc.students) ? doc : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function gradeTone(letter, pct) {
+            const first = String(letter || '').trim().toUpperCase().charAt(0);
+            if (first === 'A') return 'g-a';
+            if (first === 'B') return 'g-b';
+            if (first === 'C') return 'g-c';
+            if (first === 'D') return 'g-d';
+            if (first === 'F') return 'g-f';
+            const n = Number(pct);
+            if (!Number.isNaN(n) && pct !== '' && pct != null) {
+                if (n >= 90) return 'g-a';
+                if (n >= 80) return 'g-b';
+                if (n >= 70) return 'g-c';
+                if (n >= 60) return 'g-d';
+                return 'g-f';
+            }
+            return 'g-none';
+        }
+
+        function formatTileDate(dateStr) {
+            const d = glanceParseDay(dateStr);
+            if (!d) return { dow: 'DUE', day: '—', label: dateStr || '' };
+            const dow = d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+            const day = String(d.getDate());
+            const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            return { dow, day, label };
+        }
+
+        function parsePctNumber(pctStr) {
+            const n = parseFloat(String(pctStr || '').replace(/[^0-9.\-]/g, ''));
+            return Number.isNaN(n) ? null : n;
+        }
+
+        function ringDash(pctNum) {
+            const circ = 163.4;
+            if (pctNum == null) return '0 163.4';
+            const clamped = Math.max(0, Math.min(100, pctNum));
+            return `${((clamped / 100) * circ).toFixed(1)} ${circ}`;
+        }
+
+        function trendSvg(dir) {
+            if (dir === 'up') {
+                return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>';
+            }
+            if (dir === 'down') {
+                return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg>';
+            }
+            return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>';
+        }
+
+        function chevronSvg() {
+            return '<svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+        }
+
+        function clockSvg() {
+            return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>';
+        }
+
+        function riskBadgeSvg() {
+            return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>';
+        }
+
+        function winBadgeSvg() {
+            return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
+        }
+
+        function studentWorkItems(student) {
+            if (workDoc && Array.isArray(workDoc.students)) {
+                const hit = workDoc.students.find(s => String(s.sn) === String(student.sn))
+                    || workDoc.students.find(s => normalizeName(s.name) === normalizeName(student.name));
+                if (hit && Array.isArray(hit.items) && hit.items.length) return hit.items;
+            }
+            const profiles = profilesFromView(student) || buildClassProfiles(student);
+            const items = [];
+            profiles.forEach(p => {
+                const cname = (p.classMeta && p.classMeta.course_name) || '';
+                (p.missing || []).forEach((a, i) => items.push({
+                    id: `m:${p.period}:${i}`,
+                    class_name: cname,
+                    period: p.period,
+                    title: a.description || a.name || '',
+                    bucket: 'missing',
+                    due_date: a.due_date || '',
+                    due_iso: '',
+                    points_possible: a.points_possible,
+                    category: a.category || '',
+                    aeries_missing: true,
+                    instructions: (a.classroom && (a.classroom.instructions || a.classroom.description)) || '',
+                    topic: (a.classroom && a.classroom.topic) || '',
+                    rubric: (a.classroom && a.classroom.rubric) || [],
+                    materials: (a.classroom && a.classroom.materials) || [],
+                    submission: a.classroom ? { state: a.classroom.state || '', state_label: a.classroom.state_label || '' } : {},
+                    turned_in_on: (a.classroom && a.classroom.turned_in_on) || '',
+                    late: Boolean(a.classroom && a.classroom.late),
+                }));
+                (p.awaiting || []).forEach((a, i) => items.push({
+                    id: `w:${p.period}:${i}`,
+                    class_name: cname,
+                    period: p.period,
+                    title: a.description || a.name || '',
+                    bucket: 'waiting',
+                    due_date: a.due_date || '',
+                    due_iso: '',
+                    points_possible: a.points_possible,
+                    category: a.category || '',
+                    instructions: (a.classroom && (a.classroom.instructions || a.classroom.description)) || '',
+                    topic: (a.classroom && a.classroom.topic) || '',
+                    submission: a.classroom ? { state: a.classroom.state || '', state_label: a.classroom.state_label || '' } : {},
+                    turned_in_on: (a.classroom && a.classroom.turned_in_on) || '',
+                    late: Boolean(a.classroom && a.classroom.late),
+                }));
+                (p.upcoming || []).forEach((a, i) => items.push({
+                    id: `u:${p.period}:${i}`,
+                    class_name: cname,
+                    period: p.period,
+                    title: a.description || a.name || '',
+                    bucket: 'upcoming',
+                    due_date: a.due_date || '',
+                    due_iso: '',
+                    points_possible: a.points_possible,
+                    category: a.category || '',
+                    instructions: (a.classroom && (a.classroom.instructions || a.classroom.description)) || '',
+                    topic: (a.classroom && a.classroom.topic) || '',
+                    rubric: (a.classroom && a.classroom.rubric) || [],
+                    materials: (a.classroom && a.classroom.materials) || [],
+                }));
+                (p.recent || []).forEach((a, i) => items.push({
+                    id: `d:${p.period}:${i}`,
+                    class_name: cname,
+                    period: p.period,
+                    title: a.description || a.name || '',
+                    bucket: 'done',
+                    due_date: a.due_date || '',
+                    due_iso: '',
+                    points_earned: a.points_earned,
+                    points_possible: a.points_possible,
+                    percentage: a.percentage,
+                    score_raw: a.score_raw || '',
+                    category: a.category || '',
+                    date_completed: a.date_completed || '',
+                }));
             });
-            document.getElementById('glanceClose').addEventListener('click', closeGlanceDrawer);
-            document.getElementById('glanceScrim').addEventListener('click', closeGlanceDrawer);
+            return items;
+        }
+
+        function findStandingCardByCourse(idx, courseName) {
+            const g = glanceStore[idx];
+            if (!g || !Array.isArray(g.standing)) return null;
+            const norm = normalizeName(courseName);
+            return g.standing.find(c => normalizeName(c.course) === norm) || null;
+        }
+
+        function wasNowFor(student, courseName) {
+            if (!progressDoc || !student) return null;
+            const block = selectedStudent(progressDoc, student.sn);
+            if (!block) return null;
+            const row = (block.classes || []).find(c => normalizeName(c.course) === normalizeName(courseName));
+            return row && row.was_now && row.was_now.text ? row.was_now : null;
+        }
+
+        function renderStatusLine() {
+            const textElNode = document.getElementById('statusText');
+            const dot = document.getElementById('statusDot');
+            if (!textElNode || !currentData) return;
+            const parts = [];
+            const term = currentData.school_session && currentData.school_session.term_label;
+            if (term) parts.push(term);
+            if (currentData.last_updated) {
+                const dt = new Date(currentData.last_updated);
+                if (!Number.isNaN(dt.getTime())) {
+                    const formatted = dt.toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        timeZone: 'America/Los_Angeles',
+                    });
+                    parts.push(`Aeries updated ${formatted} PT`);
+                }
+            }
+            if (currentData.summer_break) {
+                parts.unshift('Summer break');
+                if (dot) dot.className = 'dot warn';
+            } else if (dot) {
+                dot.className = 'dot';
+            }
+            textElNode.textContent = parts.join(' · ') || 'Grades ready';
+        }
+
+        function updateUpcomingBadge(student) {
+            const badge = document.getElementById('upcomingBadge');
+            if (!badge || !student) return;
+            const items = studentWorkItems(student);
+            const count = items.filter(it => it.bucket === 'missing' || it.bucket === 'upcoming').length;
+            badge.textContent = String(count);
+            badge.hidden = count === 0;
+        }
+
+        function buildHomeNotesSection(student, idx) {
+            const up = localWriteUpFor(student);
+            const g = glanceStore[idx];
+            if (!up || !g) return null;
+            const standing = g.standing || [];
+            const picks = matchLocalStories(up.stories, standing.map(c => c.course));
+            standing.forEach((card, i) => {
+                card.local_story = picks[i] && typeof picks[i].story === 'string' ? picks[i].story.trim() : '';
+            });
+            const tagOrder = [['biggest_risk', 'Biggest risk', 'risk'], ['easiest_win', 'Easiest win', 'win']];
+            const shown = new Set();
+            const rows = standing.map((card, i) => {
+                const pick = picks[i];
+                const story = pick && typeof pick.story === 'string' ? pick.story.trim() : '';
+                const sent = story && pick && Array.isArray(pick.tags) ? pick.tags : [];
+                const tags = tagOrder.filter(([tag]) => sent.includes(tag) && !shown.has(tag));
+                tags.forEach(([tag]) => shown.add(tag));
+                return { card, story, tags };
+            }).filter(r => r.story);
+            if (!rows.length) return null;
+
+            const sec = document.createElement('section');
+            sec.className = 'notes';
+            sec.setAttribute('aria-label', 'Grade notes');
+            const head = document.createElement('div');
+            head.className = 'sec-head';
+            head.appendChild(textEl('h2', '', 'Grade notes'));
+            head.appendChild(textEl('span', 'sec-meta', 'What moves the grade'));
+            sec.appendChild(head);
+
+            rows.forEach(({ card, story, tags }) => {
+                const tone = gradeTone(card.mark, parsePctNumber(card.percent));
+                const art = document.createElement('article');
+                art.className = `note card ${tone}`;
+                const nhead = document.createElement('div');
+                nhead.className = 'note-head';
+                const note = parseLocalNote(story);
+                nhead.appendChild(textEl('span', 'mini-letter', (note && note.letter) || card.mark || '—'));
+                nhead.appendChild(textEl('h3', '', card.course));
+                tags.forEach(([, label, kind]) => {
+                    const badge = document.createElement('span');
+                    badge.className = `badge ${kind}`;
+                    badge.innerHTML = kind === 'risk' ? riskBadgeSvg() : winBadgeSvg();
+                    badge.appendChild(document.createTextNode(label));
+                    nhead.appendChild(badge);
+                });
+                art.appendChild(nhead);
+
+                if (note && note.bullets.length) {
+                    const ul = document.createElement('ul');
+                    note.bullets.forEach(b => ul.appendChild(textEl('li', '', b)));
+                    art.appendChild(ul);
+                } else {
+                    const ul = document.createElement('ul');
+                    ul.appendChild(textEl('li', '', story));
+                    art.appendChild(ul);
+                }
+
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button';
+                openBtn.className = 'btn btn-secondary';
+                openBtn.dataset.glance = card.id;
+                openBtn.textContent = `Open ${card.course}`;
+                art.appendChild(openBtn);
+                sec.appendChild(art);
+            });
+            return sec;
+        }
+
+        function renderHomeTab(student, idx) {
+            const cleanStudent = { ...student, classes: dedupeStudentClasses(student.classes || []) };
+            const profiles = profilesFromView(cleanStudent) || buildClassProfiles(cleanStudent);
+            const g = buildGlance(withLocalWriteUp(cleanStudent), profiles);
+            glanceStore[idx] = g;
+
+            const items = studentWorkItems(cleanStudent);
+            const missingItems = items.filter(it => it.bucket === 'missing');
+            const waitingItems = items.filter(it => it.bucket === 'waiting');
+            const upcomingItems = items
+                .filter(it => it.bucket === 'upcoming')
+                .sort((a, b) => {
+                    const da = glanceParseDay(a.due_date || a.due_iso);
+                    const db = glanceParseDay(b.due_date || b.due_iso);
+                    return (da ? da.getTime() : 9e15) - (db ? db.getTime() : 9e15);
+                });
+
+            const todayLabel = new Date().toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'short',
+                day: 'numeric',
+            });
+
+            const cardsHtml = (g.standing || []).map(card => {
+                const pctNum = parsePctNumber(card.percent);
+                const pctDisplay = pctNum != null ? `${Math.round(pctNum)}<small>%</small>` : '—';
+                const tone = gradeTone(card.mark, pctNum);
+                const dir = card.trend === 'up' || card.trend === 'down' ? card.trend : 'flat';
+                const trendLabel = String(card.trend_text || 'Steady').replace(/^(?:up|down)\s+/i, '');
+                const wasNow = wasNowFor(cleanStudent, card.course);
+                const wasHtml = wasNow
+                    ? `<span class="cc-was ${esc(wasNow.direction || '')}">${esc(wasNow.text)}</span>`
+                    : '';
+
+                const classMissing = missingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
+                const classWaiting = waitingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
+                const classUpcoming = upcomingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
+
+                let firstBit = 'All work in';
+                if (classMissing > 0) firstBit = `<b>${classMissing} missing</b>`;
+                else if (classWaiting > 0) firstBit = `${classWaiting} waiting`;
+                const secondBit = `${classUpcoming} upcoming`;
+                const metaHtml = `<span class="cc-meta">${firstBit}<span class="sep"> · </span><br>${secondBit}</span>`;
+
+                return `<button type="button" class="class-card card ${tone}" data-glance="${esc(card.id)}" aria-label="Open detail for ${esc(card.course)}, ${esc(card.mark)}, ${esc(card.percent)}, ${esc(card.trend_text)}">
+                    <span class="ring">
+                        <svg viewBox="0 0 64 64" aria-hidden="true">
+                            <circle class="rt" cx="32" cy="32" r="26"/>
+                            <circle class="rv" cx="32" cy="32" r="26" stroke-dasharray="${ringDash(pctNum)}" transform="rotate(-90 32 32)"/>
+                        </svg>
+                        <span class="letter">${esc(card.mark || '—')}</span>
+                    </span>
+                    <span class="cc-body">
+                        <h3>${esc(card.course)}</h3>
+                        <span class="trend ${dir}">${trendSvg(dir)}${esc(trendLabel)}</span>
+                        ${wasHtml}
+                        ${metaHtml}
+                    </span>
+                    <span class="cc-pct">${pctDisplay}</span>
+                </button>`;
+            }).join('');
+
+            // Build Needs Attention list (missing first, then up to 2 due soon, plus 1 waiting summary)
+            const attnRows = [];
+            missingItems.slice(0, 2).forEach(it => {
+                const tile = formatTileDate(it.due_date || it.due_iso);
+                const card = findStandingCardByCourse(idx, it.class_name);
+                attnRows.push(`<li>
+                    <button type="button" class="attn-item missing" ${card ? `data-glance="${esc(card.id)}"` : 'data-go-tab="upcoming"'}>
+                        <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
+                        <span>
+                            <span class="ai-title">${esc(it.title)}</span>
+                            <span class="ai-sub">${esc(it.class_name)} · Not turned in</span>
+                            <span class="ai-when missing">${tile.label ? `Was due ${esc(tile.label)}` : 'Missing'}</span>
+                        </span>
+                        ${chevronSvg()}
+                    </button>
+                </li>`);
+            });
+            upcomingItems.slice(0, 2).forEach(it => {
+                const tile = formatTileDate(it.due_date || it.due_iso);
+                const card = findStandingCardByCourse(idx, it.class_name);
+                const days = daysFromToday(glanceParseDay(it.due_date || it.due_iso));
+                const rel = days === 0 ? 'today' : days === 1 ? 'tomorrow' : (days != null && days > 1 ? `in ${days} days` : '');
+                attnRows.push(`<li>
+                    <button type="button" class="attn-item due" ${card ? `data-glance="${esc(card.id)}"` : 'data-go-tab="upcoming"'}>
+                        <span class="date-tile t-due"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
+                        <span>
+                            <span class="ai-title">${esc(it.title)}</span>
+                            <span class="ai-sub">${esc(it.class_name)}${rel ? ` · ${esc(rel)}` : ''}</span>
+                            <span class="ai-when">${tile.label ? `Due ${esc(tile.label)}` : 'Upcoming'}</span>
+                        </span>
+                        ${chevronSvg()}
+                    </button>
+                </li>`);
+            });
+            if (waitingItems.length > 0) {
+                const preview = waitingItems.slice(0, 3).map(it => it.title).join(' · ');
+                attnRows.push(`<li>
+                    <button type="button" class="attn-item wait" data-go-tab="upcoming" data-filter="waiting">
+                        <span class="date-tile t-wait">${clockSvg()}</span>
+                        <span>
+                            <span class="ai-title">${waitingItems.length} waiting on a grade</span>
+                            <span class="ai-sub">${esc(preview)}</span>
+                        </span>
+                        ${chevronSvg()}
+                    </button>
+                </li>`);
+            }
+
+            const attnCount = attnRows.length;
+            const attnListHtml = attnRows.length
+                ? `<ul class="attn-list">${attnRows.join('')}</ul>`
+                : '<p class="empty-msg">All caught up. Nothing missing or due right away.</p>';
+
+            const main = document.getElementById('mainContent');
+            main.className = 'content';
+            main.innerHTML = `
+                <div class="col-main">
+                    <div class="page-head">
+                        <h1>Home</h1>
+                        <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                    </div>
+                    <section class="classes" aria-label="Current standing">
+                        <div class="sec-head">
+                            <h2>Current standing</h2>
+                            <span class="sec-meta">Arrows: last 7 days</span>
+                        </div>
+                        <div class="class-grid">${cardsHtml || '<p class="empty-msg">No classes posted yet.</p>'}</div>
+                    </section>
+                    <div id="homeNotesSlot"></div>
+                    <section class="card keycard" aria-label="Grade colors">
+                        <div class="sec-head"><h2>Grade colors</h2></div>
+                        <div class="key">
+                            <span class="k g-a">A 90+</span>
+                            <span class="k g-b">B 80+</span>
+                            <span class="k g-c">C 70+</span>
+                            <span class="k g-d">D 60+</span>
+                            <span class="k g-f">F &lt;60</span>
+                        </div>
+                    </section>
+                </div>
+                <aside class="col-side">
+                    <section class="attn card" aria-label="Needs attention">
+                        <div class="sec-head">
+                            <h2>Needs attention</h2>
+                            <span class="sec-meta">${attnCount} ${attnCount === 1 ? 'item' : 'items'}</span>
+                        </div>
+                        <div class="chips">
+                            <button type="button" class="chip c-missing" data-go-tab="upcoming" data-filter="missing"><b>${missingItems.length}</b> Missing</button>
+                            <button type="button" class="chip c-wait" data-go-tab="upcoming" data-filter="waiting"><b>${waitingItems.length}</b> Waiting</button>
+                            <button type="button" class="chip c-due" data-go-tab="upcoming" data-filter="due"><b>${upcomingItems.length}</b> Due soon</button>
+                        </div>
+                        ${attnListHtml}
+                        <button type="button" class="btn btn-primary btn-block" data-go-tab="upcoming" data-filter="all">See everything upcoming</button>
+                    </section>
+                </aside>`;
+
+            const notesSection = buildHomeNotesSection(cleanStudent, idx);
+            const slot = document.getElementById('homeNotesSlot');
+            if (notesSection && slot) slot.replaceWith(notesSection);
+            else if (slot) slot.remove();
+        }
+
+        function renderUpcomingTab(student, idx) {
+            const items = studentWorkItems(student);
+            const missing = items.filter(it => it.bucket === 'missing');
+            const waiting = items.filter(it => it.bucket === 'waiting');
+            const upcoming = items.filter(it => it.bucket === 'upcoming');
+            const allActive = [...missing, ...upcoming, ...waiting];
+
+            const filtered = upcomingFilter === 'missing' ? missing
+                : upcomingFilter === 'waiting' ? waiting
+                : upcomingFilter === 'due' ? upcoming
+                : allActive;
+
+            const rowsHtml = filtered.map(it => {
+                const tile = formatTileDate(it.due_date || it.due_iso);
+                const card = findStandingCardByCourse(idx, it.class_name);
+                const tileClass = it.bucket === 'missing' ? 't-missing' : it.bucket === 'waiting' ? 't-wait' : 't-due';
+                const tileInner = it.bucket === 'waiting'
+                    ? clockSvg()
+                    : `<span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span>`;
+                const subText = it.bucket === 'missing'
+                    ? `${it.class_name} · Missing`
+                    : it.bucket === 'waiting'
+                        ? `${it.class_name} · ${it.turned_in_on ? 'Turned in · waiting on a grade' : 'Waiting on a grade'}`
+                        : `${it.class_name}${it.points_possible ? ` · ${it.points_possible} pts` : ''}`;
+                const tags = [];
+                if (it.topic) tags.push(it.topic);
+                if (Array.isArray(it.rubric) && it.rubric.length) tags.push(`${it.rubric.length} rubric criteria`);
+                if (Array.isArray(it.materials) && it.materials.length) tags.push(`${it.materials.length} attachment${it.materials.length === 1 ? '' : 's'}`);
+                const tagsHtml = tags.length
+                    ? `<span class="work-tags">${tags.map(t => `<span class="work-tag">${esc(t)}</span>`).join('')}</span>`
+                    : '';
+                return `<li>
+                    <button type="button" class="attn-item ${esc(it.bucket)}" ${card ? `data-glance="${esc(card.id)}"` : ''}>
+                        <span class="date-tile ${tileClass}">${tileInner}</span>
+                        <span>
+                            <span class="ai-title">${esc(it.title)}</span>
+                            <span class="ai-sub">${esc(subText)}</span>
+                            <span class="ai-when ${it.bucket === 'missing' ? 'missing' : it.bucket === 'waiting' ? 'wait' : ''}">${tile.label ? (it.bucket === 'missing' ? `Was due ${esc(tile.label)}` : `Due ${esc(tile.label)}`) : ''}</span>
+                            ${tagsHtml}
+                        </span>
+                        ${chevronSvg()}
+                    </button>
+                </li>`;
+            }).join('');
+
+            const main = document.getElementById('mainContent');
+            main.className = 'content single-col';
+            main.innerHTML = `
+                <div class="page-head">
+                    <h1>Upcoming</h1>
+                    <p>${esc(student.name)} · Full horizon</p>
+                </div>
+                <div class="filter-row" role="group" aria-label="Filter upcoming work">
+                    <button type="button" class="pill-btn ${upcomingFilter === 'all' ? 'on' : ''}" data-up-filter="all">All (${allActive.length})</button>
+                    <button type="button" class="pill-btn ${upcomingFilter === 'missing' ? 'on' : ''}" data-up-filter="missing">Missing (${missing.length})</button>
+                    <button type="button" class="pill-btn ${upcomingFilter === 'due' ? 'on' : ''}" data-up-filter="due">Due soon (${upcoming.length})</button>
+                    <button type="button" class="pill-btn ${upcomingFilter === 'waiting' ? 'on' : ''}" data-up-filter="waiting">Waiting (${waiting.length})</button>
+                </div>
+                <section class="card section-card">
+                    ${rowsHtml ? `<ul class="attn-list">${rowsHtml}</ul>` : '<p class="empty-msg">Nothing in this bucket right now.</p>'}
+                </section>`;
+        }
+
+        function renderDoneTab(student, idx) {
+            const items = studentWorkItems(student).filter(it => it.bucket === 'done');
+            const classes = [...new Set(items.map(it => it.class_name).filter(Boolean))];
+            const shown = doneClassFilter === 'all'
+                ? items
+                : items.filter(it => it.class_name === doneClassFilter);
+
+            const rowsHtml = shown.map(it => {
+                const card = findStandingCardByCourse(idx, it.class_name);
+                const pct = it.percentage != null
+                    ? Number(it.percentage)
+                    : (it.points_earned != null && it.points_possible ? (Number(it.points_earned) / Number(it.points_possible)) * 100 : null);
+                const tone = gradeTone('', pct);
+                const scoreText = it.points_earned != null && it.points_possible != null
+                    ? `${it.points_earned}/${it.points_possible}`
+                    : (it.score_raw || (pct != null ? `${Math.round(pct)}%` : 'Done'));
+                const tile = formatTileDate(it.due_date || it.due_iso || it.date_completed);
+                return `<li>
+                    <button type="button" class="attn-item done" ${card ? `data-glance="${esc(card.id)}"` : ''}>
+                        <span class="score-pill ${tone}">${esc(scoreText)}</span>
+                        <span>
+                            <span class="ai-title">${esc(it.title)}</span>
+                            <span class="ai-sub">${esc(it.class_name)}${it.category ? ` · ${esc(it.category)}` : ''}${tile.label ? ` · ${esc(tile.label)}` : ''}</span>
+                        </span>
+                        ${chevronSvg()}
+                    </button>
+                </li>`;
+            }).join('');
+
+            const filterPills = [
+                `<button type="button" class="pill-btn ${doneClassFilter === 'all' ? 'on' : ''}" data-done-filter="all">All classes (${items.length})</button>`,
+                ...classes.map(c => `<button type="button" class="pill-btn ${doneClassFilter === c ? 'on' : ''}" data-done-filter="${esc(c)}">${esc(c)}</button>`),
+            ].join('');
+
+            const main = document.getElementById('mainContent');
+            main.className = 'content single-col';
+            main.innerHTML = `
+                <div class="page-head">
+                    <h1>Done</h1>
+                    <p>${esc(student.name)} · Graded &amp; completed work</p>
+                </div>
+                <div class="filter-row" role="group" aria-label="Filter completed work by class">${filterPills}</div>
+                <section class="card section-card">
+                    ${rowsHtml ? `<ul class="attn-list">${rowsHtml}</ul>` : '<p class="empty-msg">No graded work posted yet.</p>'}
+                </section>`;
+        }
+
+        // ── Inline Progress & history (ported verbatim into Help tab) ─────────
+        function spark(series) {
+            const vals = (series || []).map((point) => Number(point.pct)).filter((n) => !Number.isNaN(n));
+            if (vals.length < 2) return '';
+            let lo = Math.min(...vals), hi = Math.max(...vals);
+            if (hi - lo < 4) { lo -= 2; hi += 2; }
+            const w = 118, h = 40, pad = 3;
+            const pts = vals.map((v, i) => {
+                const x = pad + (w - 2 * pad) * (i / (vals.length - 1));
+                const y = pad + (h - 2 * pad) * (1 - (v - lo) / (hi - lo));
+                return x.toFixed(1) + ',' + y.toFixed(1);
+            }).join(' ');
+            const color = vals[vals.length - 1] <= Math.max(...vals) - 8 ? '#c0211d'
+                : (vals[vals.length - 1] >= vals[0] + 3 ? '#12803a' : '#4338ca');
+            return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/></svg>`;
+        }
+
+        function grade(letter, pct) {
+            return `<span class="${esc(letter)}">${esc(letter)}</span><span class="pct">${esc(pct)}%</span>`;
+        }
+
+        function impacts(move) {
+            const lines = (move.impacts || []).map((item) =>
+                `<div class="prog-hit"><span class="name">${esc(item.title)}</span><span class="meta">${esc(item.score)} · <span class="${esc(item.direction)}">${esc(item.direction)} ${esc(item.points)}</span></span></div>`
+            ).join('');
+            const missing = move.missing ? `<p class="prog-miss">${esc(move.missing)}</p>` : '';
+            return lines + missing;
+        }
+
+        function moveBlock(move) {
+            return `<div class="prog-move"><div class="prog-grades">${grade(move.from_letter, move.from_percent)}<span class="arrow">→</span>${grade(move.to_letter, move.to_percent)}</div><div class="prog-when">${esc(move.when)}</div></div>${impacts(move)}`;
+        }
+
+        function badges(tags) {
+            return (tags || []).map((tag) => tag === 'easiest_win'
+                ? '<span class="badge win">Easiest win</span>'
+                : tag === 'biggest_risk' ? '<span class="badge risk">Biggest risk</span>' : '').join('');
+        }
+
+        function selectedStudent(doc, selected) {
+            const students = (doc && doc.students) || [];
+            const want = selected == null ? '' : String(selected);
+            const hit = want ? students.find((student) => String(student && student.sn) === want) : null;
+            return hit || students[0] || null;
+        }
+
+        function tagsFor(insights, sn) {
+            const students = insights && insights.students;
+            const row = students && students[String(sn)];
+            const tags = {};
+            ((row && row.stories) || []).forEach((story) => {
+                if (story && story.class && story.tags && story.tags.length) tags[story.class] = story.tags;
+            });
+            return tags;
+        }
+
+        function renderKid(student, tags) {
+            const recent = (student.classes || []).filter((item) => (item.recent || []).length);
+            const recentHtml = recent.map((item) =>
+                `<article class="card prog-move-card"><div class="prog-move-course">${esc(item.course)}${badges(tags[item.course])}</div>${item.recent.map(moveBlock).join('')}</article>`
+            ).join('') || '<p class="empty-msg">Nothing changed in the last 7 days.</p>';
+            const trends = (student.classes || []).map((item) => {
+                const wasLine = item.was_now && item.was_now.text
+                    ? `<div class="prog-was ${esc(item.was_now.direction || '')}" style="font-size:var(--fs-meta);font-weight:700">${esc(item.was_now.text)}</div>`
+                    : '';
+                return `<button type="button" class="card prog-trend${item.decline ? ' flag' : ''}" data-prog-course="${esc(item.course)}">
+                    <div class="name">${esc(item.course)}${badges(tags[item.course])}</div>
+                    <div class="grade prog-grades">${grade(item.letter, item.percent)}</div>
+                    <div class="note-line">${item.decline ? '<span class="prog-flag-tag">Multi-week decline</span>' : ''}${esc(item.note || '')}${wasLine}</div>
+                    ${spark(item.series)}
+                </button>`;
+            }).join('');
+            const earlier = (student.classes || []).filter((item) => (item.earlier || []).length).map((item) =>
+                `<article class="card prog-move-card"><div class="prog-move-course">${esc(item.course)}</div>${item.earlier.map(moveBlock).join('')}</article>`
+            ).join('');
+            const weak = (student.classes || []).flatMap((item) => (item.weak_spots || [])
+                .filter((spot) => spot.counts && item.decline)
+                .slice(0, 1)
+                .map((spot) => `<div class="prog-hit"><span class="name">${esc(item.course)} · ${esc(spot.name)}, ${esc(spot.weight)}% of the grade</span><span class="meta">${esc(spot.percent)}%</span></div>`));
+            return `<p class="prog-summary">${esc(student.summary || '')}</p>
+                <h3 class="prog-section-label">Recently changed · last 7 days</h3>${recentHtml}
+                <h3 class="prog-section-label">Quarter grade graphs</h3><div class="prog-trend-grid">${trends}</div>
+                ${earlier ? `<h3 class="prog-section-label">Earlier moves</h3>${earlier}` : ''}
+                ${weak.length ? `<h3 class="prog-section-label">Weak spots</h3><article class="card prog-move-card">${weak.join('')}<p class="prog-miss">Aeries stores a category, its weight, and that category’s percent. It does not store a topic or a unit. A zero-weight category does not count.</p></article>` : ''}`;
+        }
+
+        function renderClass(student, course, tags) {
+            const item = (student.classes || []).find((row) => row.course === course);
+            if (!item) return '<p class="empty-msg">That class is not on this progress view.</p>';
+            const moves = [...(item.recent || []), ...(item.earlier || [])]
+                .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+            const spots = (item.weak_spots || []).map((spot) =>
+                `<div class="prog-hit"><span class="name">${esc(spot.name)}${spot.counts ? ` · ${esc(spot.weight)}% of the grade` : ' · does not count'}</span><span class="meta">${esc(spot.percent)}%</span></div>`
+            ).join('');
+            const first = ((item.series || [])[0] || {}).date || '';
+            const last = ((item.series || [])[(item.series || []).length - 1] || {}).date || '';
+            return `<button type="button" class="prog-back-btn" data-prog-back="1">← All progress</button>
+                <div class="sec-head"><h2>${esc(course)} ${badges(tags[course])}</h2><div class="prog-grades" style="font-size:1.8rem">${grade(item.letter, item.percent)}</div></div>
+                ${item.decline ? '<p class="prog-miss"><span class="prog-flag-tag">Multi-week decline</span> More than one two-week drop, and it has not come back.</p>' : ''}
+                ${item.was_now ? `<p class="prog-was ${esc(item.was_now.direction || '')}" style="font-weight:700">${esc(item.was_now.text)}</p>` : ''}
+                <div class="card prog-chart-box">${spark(item.series)}
+                    <div class="prog-axis"><span>${esc(first.slice(5))}</span><span>${esc(last.slice(5))}</span></div>
+                </div>
+                <p class="prog-range">Each line under a move is that item’s share of the class grade. Full shares exist only while the prior day’s scores were kept.</p>
+                <h3 class="prog-section-label">Move timeline</h3>
+                ${moves.map((move) => `<article class="card prog-move-card">${moveBlock(move)}</article>`).join('') || '<p class="empty-msg">No grade move on this class.</p>'}
+                ${spots ? `<h3 class="prog-section-label">Weak spots</h3><article class="card prog-move-card">${spots}<p class="prog-miss">No topic or unit field. A title sometimes says the unit.</p></article>` : ''}`;
+        }
+
+        function progressMarkup(doc, insights, selected, course) {
+            const student = selectedStudent(doc, selected);
+            if (!student) return '';
+            const tags = tagsFor(insights, student.sn);
+            if (course) return renderClass(student, course, tags);
+            return renderKid(student, tags);
+        }
+
+        function renderHelpTab(student) {
+            const progRange = progressDoc && progressDoc.as_of
+                ? `Through ${progressDoc.as_of} · daily snapshots`
+                : 'Daily snapshots';
+            const progBody = progressDoc && Array.isArray(progressDoc.students) && progressDoc.students.length
+                ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
+                : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';
+
+            const main = document.getElementById('mainContent');
+            main.className = 'content single-col';
+            main.innerHTML = `
+                <div class="page-head">
+                    <h1>Help &amp; Progress</h1>
+                    <p>${esc(student ? student.name : '')} · ${esc(progRange)}</p>
+                </div>
+                <section class="progress-stack" id="inlineProgress" aria-label="Progress and history">
+                    ${progBody}
+                </section>
+                <section class="card keycard" aria-label="Grade colors">
+                    <div class="sec-head"><h2>Grade colors</h2></div>
+                    <div class="key">
+                        <span class="k g-a">A 90+</span>
+                        <span class="k g-b">B 80+</span>
+                        <span class="k g-c">C 70+</span>
+                        <span class="k g-d">D 60+</span>
+                        <span class="k g-f">F &lt;60</span>
+                    </div>
+                </section>
+                <section class="card section-card" aria-label="About this dashboard">
+                    <div class="sec-head"><h2>About this data</h2></div>
+                    <p class="empty-msg">Grades come from TUSD Aeries and Google Classroom. Status labels only mark an item Missing when Aeries explicitly flags it; unflagged past-due work is shown as Waiting on a grade.</p>
+                    <div class="help-actions">
+                        <button type="button" class="btn btn-secondary" id="refreshBtn">Refresh now</button>
+                        <button type="button" class="btn btn-secondary" id="lockBtn">Lock dashboard</button>
+                    </div>
+                </section>`;
         }
 
         function renderStudent(student, idx) {
-            // Dedupe phantom duplicate ClassSummary rows before building the feed
             student = { ...student, classes: dedupeStudentClasses(student.classes || []) };
             const profiles = profilesFromView(student) || buildClassProfiles(student);
-            const noSchedule = !hasScheduledClasses(student) || profiles.length === 0;
-            // True summer with nothing scheduled: empty-state card
-            if (noSchedule && isSummerMode()) {
-                return `${renderEmptyTermCard()}`;
-            }
-            if (!profiles.length) {
-                return isSummerMode() ? renderEmptyTermCard() : '';
-            }
-            // Due soon + Standing only. No briefing headline, no lowest-class line.
+            if (!profiles.length) return '';
             return renderGlance(student, idx, profiles);
         }
 
-        function updateTopBarTitle() {
-            if (!currentData || !currentData.students) return;
-            const student = currentData.students[activeStudentIndex];
-            const title = document.getElementById('topBarTitle');
-            if (title && student) title.textContent = student.name || 'Grade Dashboard';
-            updateSinceYesterday();
+        function renderActiveView() {
+            if (!currentData || !Array.isArray(currentData.students) || !currentData.students.length) return;
+            const student = currentData.students[activeStudentIndex] || currentData.students[0];
+            updateUpcomingBadge(student);
+            document.querySelectorAll('#tabNav .tab').forEach(btn => {
+                const isOn = btn.dataset.tab === activeTab;
+                btn.classList.toggle('on', isOn);
+                if (isOn) btn.setAttribute('aria-current', 'page');
+                else btn.removeAttribute('aria-current');
+            });
+            if (activeTab === 'home') renderHomeTab(student, activeStudentIndex);
+            else if (activeTab === 'upcoming') renderUpcomingTab(student, activeStudentIndex);
+            else if (activeTab === 'done') renderDoneTab(student, activeStudentIndex);
+            else renderHelpTab(student);
+            const scrollEl = document.getElementById('scrollArea');
+            if (scrollEl) scrollEl.scrollTop = 0;
+            stampFrameLinks(document);
         }
 
-        function updateSinceYesterday() {
-            const el = document.getElementById('sinceYesterday');
-            if (!el) return;
-            const student = currentData && currentData.students
-                ? currentData.students[activeStudentIndex]
-                : null;
-            const text = (student && student.since_yesterday || '').trim();
-            el.textContent = text;
-            el.hidden = !text;
+        function switchTab(tab, opts) {
+            activeTab = tab;
+            if (opts && opts.filter) upcomingFilter = opts.filter;
+            if (opts && typeof opts.course === 'string') progressCourse = opts.course;
+            else if (tab !== 'help') progressCourse = '';
+            renderActiveView();
         }
 
         function rememberStudent(index) {
@@ -4030,177 +3207,142 @@
             const student = currentData.students[index];
             const sn = student && student.sn != null ? String(student.sn) : '';
             try { sessionStorage.setItem('ad.student', sn); } catch (e) {}
-            const link = document.getElementById('progressLink');
-            if (link && sn) link.href = 'progress.html?student=' + encodeURIComponent(sn);
         }
 
         function switchStudent(index) {
+            if (!currentData || !currentData.students || !currentData.students[index]) return;
             activeStudentIndex = index;
-            document.querySelectorAll('.student-seg').forEach((t, i) => t.classList.toggle('active', i === index));
-            document.querySelectorAll('.dashboard').forEach((d, i) => d.classList.toggle('active', i === index));
+            progressCourse = '';
+            doneClassFilter = 'all';
+            document.querySelectorAll('#kidSwitch button').forEach((btn, i) => {
+                const on = i === index;
+                btn.classList.toggle('on', on);
+                btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
             rememberStudent(index);
-            updateTopBarTitle();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            setTimeout(() => window.dispatchEvent(new Event('scroll')), 300);
+            renderActiveView();
         }
 
-        function setupSettings() {
-            const overlay = document.getElementById('settingsOverlay');
-            const openBtn = document.getElementById('settingsBtn');
-            const closeBtn = document.getElementById('settingsClose');
-            const open = () => {
-                overlay.classList.add('open');
-                closeBtn.focus();
-            };
-            const close = () => {
-                if (!overlay.classList.contains('open')) return;
-                overlay.classList.remove('open');
-                openBtn.focus();
-            };
-            openBtn.addEventListener('click', open);
-            closeBtn.addEventListener('click', close);
-            overlay.addEventListener('click', (e) => {
-                if (e.target === overlay) close();
-            });
-            overlay.closeSettings = close;
-            const lockBtn = document.getElementById('lockBtn');
-            if (lockBtn) {
-                lockBtn.addEventListener('click', () => {
-                    close();
-                    lockDashboard();
+        function setupGlanceDrawer() {
+            const mainEl = document.getElementById('mainContent');
+            if (mainEl) {
+                mainEl.addEventListener('click', (e) => {
+                    const goTab = e.target.closest('[data-go-tab]');
+                    if (goTab) {
+                        switchTab(goTab.dataset.goTab, { filter: goTab.dataset.filter || 'all' });
+                        return;
+                    }
+                    const upFilter = e.target.closest('[data-up-filter]');
+                    if (upFilter) {
+                        upcomingFilter = upFilter.dataset.upFilter;
+                        renderActiveView();
+                        return;
+                    }
+                    const doneFilter = e.target.closest('[data-done-filter]');
+                    if (doneFilter) {
+                        doneClassFilter = doneFilter.dataset.doneFilter;
+                        renderActiveView();
+                        return;
+                    }
+                    const progCourseBtn = e.target.closest('[data-prog-course]');
+                    if (progCourseBtn) {
+                        progressCourse = progCourseBtn.dataset.progCourse || '';
+                        renderActiveView();
+                        return;
+                    }
+                    const progBackBtn = e.target.closest('[data-prog-back]');
+                    if (progBackBtn) {
+                        progressCourse = '';
+                        renderActiveView();
+                        return;
+                    }
+                    const refreshBtn = e.target.closest('#refreshBtn');
+                    if (refreshBtn) {
+                        refreshDashboard();
+                        return;
+                    }
+                    const lockBtn = e.target.closest('#lockBtn');
+                    if (lockBtn) {
+                        lockDashboard();
+                        return;
+                    }
+                    const btn = e.target.closest('[data-glance]');
+                    if (!btn) return;
+                    openGlanceDrawer(glanceItemById(activeStudentIndex, btn.dataset.glance), btn);
                 });
             }
-        }
-
-        function applySummerBreakFromData(active) {
-            if (active) {
-                document.body.classList.add('summer-break');
-                let banner = document.getElementById('summerBreakBanner');
-                if (!banner) {
-                    banner = document.createElement('div');
-                    banner.id = 'summerBreakBanner';
-                    banner.className = 'summer-break-banner';
-                    const resume = formatSessionDay(currentData && currentData.school_session && currentData.school_session.next_first_day)
-                        || formatSessionDay(currentData && currentData.school_session && currentData.school_session.first_day)
-                        || 'on the first instructional day';
-                    banner.textContent = `School is out — Aeries scrape is paused (TUSD calendar). Showing last school-year grades and attendance. Resumes ${resume}.`;
-                    const header = document.querySelector('.top-bar');
-                    header.parentNode.insertBefore(banner, header.nextSibling);
-                }
-            } else {
-                document.body.classList.remove('summer-break');
-                const banner = document.getElementById('summerBreakBanner');
-                if (banner) banner.remove();
+            const historyLink = document.getElementById('glanceHistory');
+            if (historyLink) {
+                historyLink.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const course = historyLink.dataset.course || '';
+                    closeGlanceDrawer();
+                    switchTab('help', { course });
+                });
             }
-            renderYearProgress();
-            window.dispatchEvent(new Event('scroll'));
+            const tabNav = document.getElementById('tabNav');
+            if (tabNav) {
+                tabNav.addEventListener('click', (e) => {
+                    const tab = e.target.closest('[data-tab]');
+                    if (!tab) return;
+                    switchTab(tab.dataset.tab);
+                });
+            }
+            const aboutBtn = document.getElementById('settingsBtn');
+            if (aboutBtn) {
+                aboutBtn.addEventListener('click', () => switchTab('help'));
+            }
+            document.getElementById('glanceClose').addEventListener('click', closeGlanceDrawer);
+            document.getElementById('glanceScrim').addEventListener('click', closeGlanceDrawer);
         }
 
         function setupKeyboard() {
             document.addEventListener('keydown', (e) => {
-                const tag = (e.target && e.target.tagName) || '';
-                if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
                 if (e.key === 'Escape') {
-                    const drawer = document.getElementById('glanceDrawer');
-                    if (drawer && drawer.classList.contains('open')) {
-                        closeGlanceDrawer();
-                        return;
-                    }
-                    const overlay = document.getElementById('settingsOverlay');
-                    if (overlay.closeSettings) overlay.closeSettings();
-                    else overlay.classList.remove('open');
+                    closeGlanceDrawer();
                     return;
                 }
-                if (e.key === '1' || e.key === '2') {
-                    const idx = parseInt(e.key, 10) - 1;
-                    if (currentData && currentData.students && currentData.students[idx]) {
-                        switchStudent(idx);
-                    }
-                }
+                if (e.key === '1' && currentData && currentData.students && currentData.students.length >= 1) switchStudent(0);
+                if (e.key === '2' && currentData && currentData.students && currentData.students.length >= 2) switchStudent(1);
             });
         }
 
-        function renderLastUpdated(data) {
-            const el = document.getElementById('lastUpdated');
-            const updated = new Date(data.last_updated);
-            if (Number.isNaN(updated.getTime())) {
-                el.textContent = '';
-                el.className = 'last-updated';
-                return;
-            }
-            const opts = { timeZone: 'America/Los_Angeles' };
-            const now = new Date();
-            const isToday = updated.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
-            const timeStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
-            const ageH = (now - updated) / 3600000;
-            const summer = !!data.summer_break;
-            // Scrapes land ~3× a day; anything older than a day means a run failed.
-            const stale = !summer && ageH > 20;
-            const veryStale = !summer && ageH > 44;
-            const when = isToday
-                ? `today ${timeStr}`
-                : `${updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' })} ${timeStr}`;
-            el.textContent = veryStale
-                ? `Not updated since ${when}`
-                : `Updated ${when}`;
-            el.className = `last-updated${veryStale ? ' very-stale' : (stale ? ' stale' : '')}`;
-        }
-
         function paint(data, opts) {
+            if (!data || !Array.isArray(data.students)) return;
             if (typeof data.summer_break === 'undefined') data.summer_break = false;
             const force = !!(opts && opts.force);
-            // Skip DOM rebuild when nothing changed.
             if (!force && lastPaintedStamp && data.last_updated === lastPaintedStamp) {
                 currentData = data;
-                renderLastUpdated(data);
-                renderYearProgress();
+                renderStatusLine();
                 return;
             }
             lastPaintedStamp = data.last_updated;
             currentData = data;
-            document.body.classList.add('glance-home');
-            applySummerBreakFromData(!!data.summer_break);
-            renderLastUpdated(data);
-            renderYearProgress();
+            const appShell = document.getElementById('appShell');
+            if (appShell) appShell.hidden = false;
+            renderStatusLine();
 
-            const pickerEl = document.getElementById('studentPicker');
-            const dashboardsEl = document.getElementById('dashboards');
-            const keepIndex = activeStudentIndex;
-            dashboardsEl.innerHTML = '';
-            pickerEl.innerHTML = '';
+            const kidSwitch = document.getElementById('kidSwitch');
+            if (kidSwitch) {
+                kidSwitch.innerHTML = '';
+                kidSwitch.classList.toggle('single', data.students.length < 2);
+                data.students.forEach((student, i) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.setAttribute('role', 'tab');
+                    btn.setAttribute('aria-selected', i === activeStudentIndex ? 'true' : 'false');
+                    btn.className = i === activeStudentIndex ? 'on' : '';
+                    btn.textContent = student.name;
+                    btn.addEventListener('click', () => switchStudent(i));
+                    kidSwitch.appendChild(btn);
+                });
+            }
 
-            data.students.forEach((student, i) => {
-                const seg = document.createElement('button');
-                seg.type = 'button';
-                seg.className = `student-seg ${i === keepIndex ? 'active' : ''}`;
-                seg.textContent = student.name;
-                seg.addEventListener('click', () => switchStudent(i));
-                pickerEl.appendChild(seg);
-
-                const dashboard = document.createElement('div');
-                dashboard.className = `dashboard ${i === keepIndex ? 'active' : ''}`;
-                dashboard.id = `dashboard-${i}`;
-                dashboard.innerHTML = renderStudent(withLocalWriteUp(student), i);
-                mountLocalInsights(dashboard, student, i);
-                dashboardsEl.appendChild(dashboard);
-            });
-
-            pickerEl.style.display = data.students.length < 2 ? 'none' : '';
-            if (keepIndex >= data.students.length) activeStudentIndex = 0;
+            if (activeStudentIndex >= data.students.length) activeStudentIndex = 0;
             rememberStudent(activeStudentIndex);
-            updateTopBarTitle();
-            applyWasNow();
-            syncTopBarHeight();
-            window.dispatchEvent(new Event('scroll'));
+            renderActiveView();
             stampFrameLinks(document);
-        }
-
-        // The header's real height depends on font size and safe-area insets; keep the CSS variable honest.
-        function syncTopBarHeight() {
-            const topBar = document.querySelector('.top-bar');
-            if (!topBar) return;
-            const h = Math.round(topBar.getBoundingClientRect().height);
-            if (h > 0) document.documentElement.style.setProperty('--top-bar-h', `${h}px`);
         }
 
         function scheduleRefresh() {
@@ -4210,13 +3352,15 @@
 
         async function refreshDashboard() {
             const data = await loadData();
-            if (data) paint(data);
+            if (data) paint(data, { force: true });
             scheduleRefresh();
         }
 
         function showLock(message) {
             const screen = document.getElementById('lockScreen');
+            const appShell = document.getElementById('appShell');
             const error = document.getElementById('lockError');
+            if (appShell) appShell.hidden = true;
             screen.hidden = false;
             if (message) {
                 error.hidden = false;
@@ -4240,6 +3384,8 @@
             clearSession();
             await postParent({ type: 'ad-token-clear' });
             currentData = null;
+            activeTab = 'home';
+            progressCourse = '';
             showLock();
         }
 
@@ -4269,6 +3415,23 @@
             });
         }
 
+        function applyInitialRoute(data) {
+            const params = new URLSearchParams(location.search);
+            const tabParam = params.get('tab');
+            if (tabParam && ['home', 'upcoming', 'done', 'help'].includes(tabParam)) {
+                activeTab = tabParam;
+            }
+            const studentParam = params.get('student');
+            if (studentParam && data && Array.isArray(data.students)) {
+                const idx = data.students.findIndex(s => String(s.sn) === String(studentParam));
+                if (idx >= 0) activeStudentIndex = idx;
+            }
+            const hashCourse = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+            if (hashCourse && activeTab === 'help') {
+                progressCourse = hashCourse;
+            }
+        }
+
         async function init() {
             setupLock();
             keepDashboardFrame();
@@ -4281,13 +3444,11 @@
             const data = await loadData();
             if (!data) return null;
             activeStudentIndex = 0;
-            syncTopBarHeight();
+            applyInitialRoute(data);
             paint(data, { force: true });
             if (!listenersBound) {
-                setupSettings();
                 setupKeyboard();
                 setupGlanceDrawer();
-                window.addEventListener('resize', syncTopBarHeight, { passive: true });
                 document.addEventListener('visibilitychange', () => {
                     if (document.visibilityState === 'visible' && getToken()) refreshDashboard();
                 });
