@@ -104,11 +104,13 @@ class LabelsAndTokensTests(unittest.TestCase):
         # Cream/teal tokens gone
         self.assertNotIn("#f4f1ea", html)
         self.assertNotIn("#1f5c52", html)
+        self.assertIn('<link rel="stylesheet" href="style.css">', html)
 
         # Base font size >= 17px phone, 18px laptop, 22px car
-        self.assertIn("font-size: 17px", html)
-        self.assertIn("font-size: 18px", html)
-        self.assertIn("font-size: 22px", html)
+        style_css = (REPO / "style.css").read_text(encoding="utf-8")
+        self.assertIn("html{font-size:17px", style_css)
+        self.assertIn("html{font-size:18px}", style_css)
+        self.assertIn("html{font-size:22px}", style_css)
 
     def test_dead_pre_glance_code_removed(self):
         html = (REPO / "index.html").read_text(encoding="utf-8")

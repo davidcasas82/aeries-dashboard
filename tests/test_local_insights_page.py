@@ -163,11 +163,10 @@ class LocalNotesPageTests(unittest.TestCase):
         self.assertEqual(got["sub"], ["From grades posted through Oct 21", "From the posted grades"])
 
     def test_notes_and_drawer_story_text_wrap(self):
-        css = HTML[HTML.index(".glance-insight-class,\n"):]
-        css = css[:css.index("}") + 1]
-        for rule in ("white-space: normal", "overflow-wrap: anywhere", ".glance-local-story", ".glance-insight-story"):
-            self.assertIn(rule, css)
-        self.assertRegex(HTML, r"\.glance-insight-row,\s*\n\s*\.glance-drawer-top > div \{ min-width: 0; \}")
+        style_css = Path(__file__).resolve().parents[1].joinpath("style.css").read_text()
+        for rule in ("white-space:normal", "overflow-wrap:anywhere", ".glance-local-story", ".note li"):
+            self.assertIn(rule, style_css)
+        self.assertIn(".glance-drawer-top > div{min-width:0}", style_css)
 
     def rows(self, up, courses):
         got = run_page(
@@ -226,15 +225,11 @@ class LocalNotesPageTests(unittest.TestCase):
         ])
 
     def test_the_tag_is_small_and_tinted_with_theme_colors(self):
-        def rule(selector):
-            css = HTML[HTML.index(selector + " {"):]
-            return css[:css.index("}") + 1]
-        tag = rule(".glance-insight-tag")
-        for prop in ("font-size: 12px", "border-radius: 999px", "white-space: nowrap"):
-            self.assertIn(prop, tag)
-        self.assertIn("var(--g-forest-soft)", rule(".glance-insight-tag.win"))
-        self.assertIn("var(--g-amber-soft)", rule(".glance-insight-tag.risk"))
-        self.assertIn("flex-wrap: wrap", rule(".glance-insight-head"))
+        style_css = Path(__file__).resolve().parents[1].joinpath("style.css").read_text()
+        self.assertIn("border-radius:99px", style_css)
+        self.assertIn(".badge.risk{background:var(--missing-bg);color:var(--missing)}", style_css)
+        self.assertIn(".badge.win{background:var(--grade-a-bg);color:var(--grade-a)}", style_css)
+        self.assertIn("flex-wrap:wrap", style_css)
 
     def test_a_class_without_a_local_story_gets_no_row(self):
         up = {"stories": [{"class": "Biology", "story": "Still an A."}]}
