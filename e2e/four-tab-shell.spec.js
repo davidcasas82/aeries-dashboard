@@ -1522,10 +1522,10 @@ test.describe('fine-pointer matchMedia re-render', () => {
   test.use({ hasTouch: false });
   test('resizing below 900px drops <wbr> and restores it above 900px', async ({ page }) => {
     const breakNames = [
-      { period: 1, course_name: 'Int Eng&Marktg', teacher: 'Teacher B', percent: '76', mark: 'C' },
-      { period: 2, course_name: 'English 9/Honors', teacher: 'Teacher C', percent: '88', mark: 'B+' },
-      { period: 3, course_name: 'HonorsChemistry/Physics', teacher: 'Teacher D', percent: '82', mark: 'B-' },
-      { period: 4, course_name: 'Advancement Via Individual Determination Seminar', teacher: 'Teacher E', percent: '94', mark: 'A' },
+      { period: 1, course_name: 'Intro Bio&Chem Lab', teacher: 'Teacher B', percent: '76', mark: 'C' },
+      { period: 2, course_name: 'Sample 9/Lab', teacher: 'Teacher C', percent: '88', mark: 'B+' },
+      { period: 3, course_name: 'SampleChem/Bio', teacher: 'Teacher D', percent: '82', mark: 'B-' },
+      { period: 4, course_name: 'Sample Long Course Title For Wrapping', teacher: 'Teacher E', percent: '94', mark: 'A' },
     ];
     await mountSyntheticRoutes(page);
     await page.route('**/v1/grades/latest', (route) =>
@@ -1568,31 +1568,31 @@ test.describe('fine-pointer matchMedia re-render', () => {
     await expect(page.locator('.class-card')).toHaveCount(4);
 
     const wide = await classTitleSnapshots(page);
-    expect(wide['Int Eng&Marktg'].html).toContain('<wbr>');
-    expect(wide['English 9/Honors'].html).toContain('<wbr>');
-    expect(wide['HonorsChemistry/Physics'].html).toContain('<wbr>');
-    expect(wide['Advancement Via Individual Determination Seminar'].html).not.toContain('<wbr>');
+    expect(wide['Intro Bio&Chem Lab'].html).toContain('<wbr>');
+    expect(wide['Sample 9/Lab'].html).toContain('<wbr>');
+    expect(wide['SampleChem/Bio'].html).toContain('<wbr>');
+    expect(wide['Sample Long Course Title For Wrapping'].html).not.toContain('<wbr>');
 
     await page.setViewportSize({ width: 800, height: 800 });
-    await expect.poll(async () => (await classTitleSnapshots(page))['Int Eng&Marktg'].html).not.toContain('<wbr>');
+    await expect.poll(async () => (await classTitleSnapshots(page))['Intro Bio&Chem Lab'].html).not.toContain('<wbr>');
     const narrow = await classTitleSnapshots(page);
     for (const snap of Object.values(narrow)) {
       expect(snap.html).not.toContain('<wbr>');
     }
-    // Fresh-load line breaks at 800x800 fine pointer (single column, no <wbr>), matching main.
-    expect(narrow['Int Eng&Marktg'].lines).toEqual(['Int Eng&Marktg']);
-    expect(narrow['English 9/Honors'].lines).toEqual(['English 9/Honors']);
-    expect(narrow['HonorsChemistry/Physics'].lines).toEqual(['HonorsChemistry/Physics']);
-    expect(narrow['Advancement Via Individual Determination Seminar'].lines).toEqual([
-      'Advancement Via Individual Determination Seminar',
+    // Fresh-load line breaks at 800x800 fine pointer (single column, no <wbr>).
+    expect(narrow['Intro Bio&Chem Lab'].lines).toEqual(['Intro Bio&Chem Lab']);
+    expect(narrow['Sample 9/Lab'].lines).toEqual(['Sample 9/Lab']);
+    expect(narrow['SampleChem/Bio'].lines).toEqual(['SampleChem/Bio']);
+    expect(narrow['Sample Long Course Title For Wrapping'].lines).toEqual([
+      'Sample Long Course Title For Wrapping',
     ]);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect.poll(async () => (await classTitleSnapshots(page))['English 9/Honors'].html).toContain('<wbr>');
+    await expect.poll(async () => (await classTitleSnapshots(page))['Sample 9/Lab'].html).toContain('<wbr>');
     const wideAgain = await classTitleSnapshots(page);
-    expect(wideAgain['Int Eng&Marktg'].html).toContain('<wbr>');
-    expect(wideAgain['HonorsChemistry/Physics'].html).toContain('<wbr>');
-    expect(wideAgain['Int Eng&Marktg'].lines).toEqual(wide['Int Eng&Marktg'].lines);
-    expect(wideAgain['English 9/Honors'].lines).toEqual(wide['English 9/Honors'].lines);
+    expect(wideAgain['Intro Bio&Chem Lab'].html).toContain('<wbr>');
+    expect(wideAgain['SampleChem/Bio'].html).toContain('<wbr>');
+    expect(wideAgain['Intro Bio&Chem Lab'].lines).toEqual(wide['Intro Bio&Chem Lab'].lines);
+    expect(wideAgain['Sample 9/Lab'].lines).toEqual(wide['Sample 9/Lab'].lines);
   });
 });
