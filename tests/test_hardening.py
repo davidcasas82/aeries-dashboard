@@ -321,7 +321,7 @@ class ViewModelTests(unittest.TestCase):
                 {
                     "period": 1,
                     "course_name": "Bio",
-                    "teacher": "Lee",
+                    "teacher": "TeacherD",
                     "percent": "92",
                     "mark": "A",
                     "missing_count": 0,
@@ -370,8 +370,8 @@ class ViewModelTests(unittest.TestCase):
             "classes": [
                 {
                     "period": 8,
-                    "course_name": "Int Eng&Marktg",
-                    "teacher": "Patterson",
+                    "course_name": "Intro Bio&Chem Lab",
+                    "teacher": "TeacherE",
                     "percent": "56.2",
                     "mark": "F",
                     "missing_count": 0,
@@ -380,7 +380,7 @@ class ViewModelTests(unittest.TestCase):
             ],
             "assignments_by_class": [
                 {
-                    "class_name": "8- Int Eng&Marktg- Fall",
+                    "class_name": "8- Intro Bio&Chem Lab- Fall",
                     "period": 8,
                     "assignments": [
                         {
@@ -409,7 +409,7 @@ class ViewModelTests(unittest.TestCase):
                 "headline": "Needs attention at F 56.2% with two overdue assignments.",
                 "classes": [
                     {
-                        "class_name": "Int Eng&Marktg",
+                        "class_name": "Intro Bio&Chem Lab",
                         "snap": "LT4: Team Marketing Ad · overdue Sep 3",
                         "story": "Two overdue assignments.",
                         "do_tonight": "LT4: Team Marketing Ad",
@@ -441,7 +441,7 @@ class ViewModelTests(unittest.TestCase):
                 {
                     "period": 6,
                     "course_name": "Physics & Eng",
-                    "teacher": "Chung",
+                    "teacher": "TeacherB",
                     "percent": "100",
                     "mark": "A",
                     "missing_count": 0,
@@ -484,7 +484,7 @@ class ViewModelTests(unittest.TestCase):
                 {
                     "period": 3,
                     "course_name": "Rapid Prototype",
-                    "teacher": "Ireland",
+                    "teacher": "TeacherF",
                     "percent": "90",
                     "mark": "A",
                     "missing_count": 1,

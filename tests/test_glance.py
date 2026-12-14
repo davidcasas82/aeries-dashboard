@@ -36,10 +36,10 @@ def kid_fixture():
         "name": "Student A",
         "sn": "1",
         "classes": [
-            {"period": 4, "course_name": "US History", "teacher": "Healey", "percent": "88", "mark": "B+"},
-            {"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"},
-            {"period": 6, "course_name": "Biology", "teacher": "Chung", "percent": "93", "mark": "A"},
-            {"period": 7, "course_name": "PE Course 1", "teacher": "Gray", "percent": "", "mark": ""},
+            {"period": 4, "course_name": "US History", "teacher": "TeacherA", "percent": "88", "mark": "B+"},
+            {"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"},
+            {"period": 6, "course_name": "Biology", "teacher": "TeacherB", "percent": "93", "mark": "A"},
+            {"period": 7, "course_name": "PE Course 1", "teacher": "TeacherM", "percent": "", "mark": ""},
         ],
         "assignments_by_class": [
             {"class_name": "4- US History- Fall", "period": 4, "assignments": [
@@ -96,9 +96,9 @@ class WeekendRuleTests(unittest.TestCase):
             "name": "Student A",
             "sn": "1",
             "classes": [
-                {"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"},
-                {"period": 6, "course_name": "Biology", "teacher": "Chung", "percent": "93", "mark": "A"},
-                {"period": 8, "course_name": "English", "teacher": "Lee", "percent": "89", "mark": "B+"},
+                {"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"},
+                {"period": 6, "course_name": "Biology", "teacher": "TeacherB", "percent": "93", "mark": "A"},
+                {"period": 8, "course_name": "English", "teacher": "TeacherD", "percent": "89", "mark": "B+"},
             ],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
@@ -147,7 +147,7 @@ class WeekendRuleTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "Practice set 2", "due_date": "09/21/2026", "points_earned": None,
@@ -326,7 +326,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "Warmup", "due_date": "09/14/2026", "points_earned": None,
@@ -373,7 +373,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "Classroom in", "due_date": "09/10/2026", "points_earned": None,
@@ -422,7 +422,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "Perfect ten", "due_date": "09/10/2026", "points_earned": 10,
@@ -458,7 +458,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "Still out", "due_date": "09/10/2026", "points_earned": None,
@@ -799,8 +799,8 @@ class TonightSplitTests(unittest.TestCase):
             "name": "Student A",
             "sn": "1",
             "classes": [
-                {"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "76", "mark": "C"},
-                {"period": 8, "course_name": "English", "teacher": "Lee", "percent": "72", "mark": "C"},
+                {"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "76", "mark": "C"},
+                {"period": 8, "course_name": "English", "teacher": "TeacherD", "percent": "72", "mark": "C"},
             ],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
@@ -1215,7 +1215,7 @@ class TeacherProseCardTests(unittest.TestCase):
         student = {
             "name": "Student A",
             "sn": "1",
-            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"}],
+            "classes": [{"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"}],
             "assignments_by_class": [
                 {"class_name": "5- Algebra 2- Fall", "period": 5, "assignments": [
                     {"description": "LT 1.4", "due_date": "09/10/2026", "points_earned": 10,

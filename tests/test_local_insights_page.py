@@ -110,7 +110,7 @@ class LocalNotesPageTests(unittest.TestCase):
             ([("Biology", "a")], ["P3 Biology", "P5 Biology Lab"]),
             ([("Biology", "a")], ["Biology Lab", "Biology"]),
             ([("Art", "a")], ["Art", "ART"]),
-            ([("Int Eng&Marktg", "a"), ("Physics & Eng", "b")], ["Int Eng & Marktg", "Physics & Eng", "Eng"]),
+            ([("Intro Bio&Chem Lab", "a"), ("Chem Lab", "b")], ["Intro Bio & Chem Lab", "Chem Lab", "Chem"]),
             ([], ["Math"]),
             ([("Math", "a")], ["", "Math"]),
             ([("", "a"), ("Math", "b")], ["Math", ""]),
