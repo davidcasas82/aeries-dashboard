@@ -422,8 +422,8 @@
             : null;
         if (fineDesktopMql && fineDesktopMql.addEventListener) {
             fineDesktopMql.addEventListener('change', () => {
-                if (typeof currentTab !== 'undefined' && currentTab === 'home' && typeof renderActiveTab === 'function' && latestData) {
-                    renderActiveTab();
+                if (activeTab === 'home' && currentData) {
+                    renderActiveView();
                 }
             });
         }

@@ -1483,3 +1483,116 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
     });
   });
 }
+
+async function classTitleSnapshots(page) {
+  return page.evaluate(() => {
+    const out = {};
+    for (const h3 of document.querySelectorAll('.class-card .cc-body h3')) {
+      const full = h3.textContent.trim();
+      const lines = [];
+      const walker = document.createTreeWalker(h3, NodeFilter.SHOW_TEXT);
+      let tn;
+      while ((tn = walker.nextNode())) {
+        const t = tn.textContent || '';
+        for (let i = 0; i < t.length; i++) {
+          const r = document.createRange();
+          r.setStart(tn, i);
+          r.setEnd(tn, i + 1);
+          const rect = r.getBoundingClientRect();
+          if (rect.width <= 0 && rect.height <= 0) continue;
+          let line = lines.find((l) => Math.abs(l.top - rect.top) < 4);
+          if (!line) {
+            line = { top: rect.top, text: '' };
+            lines.push(line);
+          }
+          line.text += t[i];
+        }
+      }
+      lines.sort((a, b) => a.top - b.top);
+      out[full] = {
+        html: h3.innerHTML,
+        lines: lines.map((l) => l.text.trim()).filter(Boolean),
+      };
+    }
+    return out;
+  });
+}
+
+test.describe('fine-pointer matchMedia re-render', () => {
+  test.use({ hasTouch: false });
+  test('resizing below 900px drops <wbr> and restores it above 900px', async ({ page }) => {
+    const breakNames = [
+      { period: 1, course_name: 'Intro Bio&Chem Lab', teacher: 'Teacher B', percent: '76', mark: 'C' },
+      { period: 2, course_name: 'Sample 9/Lab', teacher: 'Teacher C', percent: '88', mark: 'B+' },
+      { period: 3, course_name: 'SampleChem/Bio', teacher: 'Teacher D', percent: '82', mark: 'B-' },
+      { period: 4, course_name: 'Sample Long Course Title For Wrapping', teacher: 'Teacher E', percent: '94', mark: 'A' },
+    ];
+    await mountSyntheticRoutes(page);
+    await page.route('**/v1/grades/latest', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          latest: {
+            ...SYNTHETIC_LATEST,
+            last_updated: new Date().toISOString(),
+            students: [
+              {
+                ...SYNTHETIC_LATEST.students[0],
+                classes: breakNames,
+                view: {
+                  classes: breakNames.map((c) => ({
+                    ...c,
+                    urgency: 'ok',
+                    delta_7d: 0,
+                    pct_history: [],
+                    missing_count: 0,
+                    missing: [],
+                    awaiting_count: 0,
+                    awaiting: [],
+                    upcoming: [],
+                    recent: [],
+                    assignments: [],
+                  })),
+                },
+              },
+            ],
+          },
+        }),
+      })
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.locator('#pinInput').fill(FIXTURE_PIN);
+    await page.locator('#unlockBtn').click();
+    await expect(page.locator('.class-card')).toHaveCount(4);
+
+    const wide = await classTitleSnapshots(page);
+    expect(wide['Intro Bio&Chem Lab'].html).toContain('<wbr>');
+    expect(wide['Sample 9/Lab'].html).toContain('<wbr>');
+    expect(wide['SampleChem/Bio'].html).toContain('<wbr>');
+    expect(wide['Sample Long Course Title For Wrapping'].html).not.toContain('<wbr>');
+
+    await page.setViewportSize({ width: 800, height: 800 });
+    await expect.poll(async () => (await classTitleSnapshots(page))['Intro Bio&Chem Lab'].html).not.toContain('<wbr>');
+    const narrow = await classTitleSnapshots(page);
+    for (const snap of Object.values(narrow)) {
+      expect(snap.html).not.toContain('<wbr>');
+    }
+    // Fresh-load line breaks at 800x800 fine pointer (single column, no <wbr>).
+    expect(narrow['Intro Bio&Chem Lab'].lines).toEqual(['Intro Bio&Chem Lab']);
+    expect(narrow['Sample 9/Lab'].lines).toEqual(['Sample 9/Lab']);
+    expect(narrow['SampleChem/Bio'].lines).toEqual(['SampleChem/Bio']);
+    expect(narrow['Sample Long Course Title For Wrapping'].lines).toEqual([
+      'Sample Long Course Title For Wrapping',
+    ]);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(async () => (await classTitleSnapshots(page))['Sample 9/Lab'].html).toContain('<wbr>');
+    const wideAgain = await classTitleSnapshots(page);
+    expect(wideAgain['Intro Bio&Chem Lab'].html).toContain('<wbr>');
+    expect(wideAgain['SampleChem/Bio'].html).toContain('<wbr>');
+    expect(wideAgain['Intro Bio&Chem Lab'].lines).toEqual(wide['Intro Bio&Chem Lab'].lines);
+    expect(wideAgain['Sample 9/Lab'].lines).toEqual(wide['Sample 9/Lab'].lines);
+  });
+});
