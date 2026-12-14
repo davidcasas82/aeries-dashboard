@@ -3306,6 +3306,91 @@ def _history_item_key(title):
     return score_match.title_key(title)
 
 
+def _history_item_identity(title, due="", item_id=""):
+    tkey = _history_item_key(title)
+    if not tkey:
+        return None
+    return (tkey, str(due or "").strip(), str(item_id or "").strip())
+
+
+def _key_in_keep_keys(key, tkey, keep_keys):
+    if not keep_keys:
+        return False
+    if key in keep_keys or tkey in keep_keys:
+        return True
+    if not key:
+        return False
+    k_title, k_due, k_id = key
+    if (k_title, k_due, "") in keep_keys:
+        return True
+    if k_id == "":
+        return any(
+            isinstance(other, tuple) and len(other) == 3 and other[0] == k_title and other[1] == k_due
+            for other in keep_keys
+        )
+    return False
+
+
+def _pair_class_items(now_items, prev_items):
+    """Pair item dicts by (title, due, id), falling back to (title, due) when either side has no id."""
+    pairs = []
+    matched_now = set()
+    matched_prev = set()
+
+    for key in sorted(set(now_items) & set(prev_items)):
+        pairs.append((key, now_items[key], prev_items[key]))
+        matched_now.add(key)
+        matched_prev.add(key)
+
+    unmatched_prev_by_td = {}
+    for pkey in sorted(prev_items):
+        if pkey in matched_prev:
+            continue
+        unmatched_prev_by_td.setdefault((pkey[0], pkey[1]), []).append(pkey)
+
+    for nkey in sorted(now_items):
+        if nkey in matched_now:
+            continue
+        td = (nkey[0], nkey[1])
+        candidates = [pk for pk in unmatched_prev_by_td.get(td, []) if pk not in matched_prev]
+        chosen = None
+        if nkey[2]:
+            # New item has an id; fall back to a main-era prior item with no id.
+            no_id = [pk for pk in candidates if pk[2] == ""]
+            if len(no_id) == 1:
+                chosen = no_id[0]
+        else:
+            # New item has no id; fall back to a unique prior item with same (title, due).
+            if len(candidates) == 1:
+                chosen = candidates[0]
+        if chosen is not None:
+            pairs.append((nkey, now_items[nkey], prev_items[chosen]))
+            matched_now.add(nkey)
+            matched_prev.add(chosen)
+
+    for nkey in sorted(now_items):
+        if nkey not in matched_now:
+            pairs.append((nkey, now_items[nkey], None))
+    for pkey in sorted(prev_items):
+        if pkey not in matched_prev:
+            pairs.append((pkey, None, prev_items[pkey]))
+    pairs.sort(key=lambda item: item[0])
+    return pairs
+
+
+def _lookup_series_item(indexed, key):
+    row = indexed.get(key)
+    if row is not None:
+        return row
+    if not key:
+        return None
+    k_title, k_due, k_id = key
+    if k_id:
+        return indexed.get((k_title, k_due, ""))
+    matches = [v for k, v in indexed.items() if k[0] == k_title and k[1] == k_due]
+    return matches[0] if len(matches) == 1 else None
+
+
 def snapshot_item_state(assignment):
     """open, turned_in, marked, or missing. A recorded score wins over a turn-in."""
     if assignment_has_score_mark(assignment):
@@ -3341,18 +3426,23 @@ def snapshot_items_for_class(assignments, today, keep_keys=None):
         state = snapshot_item_state(assignment)
         due = _snapshot_due_iso(assignment)
         due_d = _parse_iso_date(due)
-        key = _history_item_key(title)
+        item_id = str(assignment.get("number") or assignment.get("id") or "").strip()
+        tkey = _history_item_key(title)
+        key = _history_item_identity(title, due, item_id)
+        kept = _key_in_keep_keys(key, tkey, keep_keys)
         window = False
         if due_d is None:
             window = state in ("open", "turned_in", "missing")
         else:
             age = (today_d - due_d).days
             window = -14 <= age <= 21
-        if key not in keep_keys and not window and state != "missing":
+        if not kept and not window and state != "missing":
             continue
-        if key not in keep_keys and state == "marked" and (due_d is None or (today_d - due_d).days > 14):
+        if not kept and state == "marked" and (due_d is None or (today_d - due_d).days > 14):
             continue
         row = {"title": title, "due": due, "state": state}
+        if item_id:
+            row["id"] = item_id
         code = score_status_code(assignment.get("score_raw"))
         if code:
             row["mark_code"] = code
@@ -3394,7 +3484,8 @@ def snapshot_scores_for_class(assignments):
         earned, possible = assignment.get("points_earned"), assignment.get("points_possible")
         if not key or earned is None or possible is None:
             continue
-        entry = [earned, possible, _snapshot_due_iso(assignment)]
+        due = _snapshot_due_iso(assignment)
+        entry = [earned, possible, due]
         number = str(assignment.get("number") or "").strip()
         category = (assignment.get("category") or "").strip()
         if number:
@@ -3402,7 +3493,8 @@ def snapshot_scores_for_class(assignments):
         elif category:
             entry.append("")
             entry.append(category)
-        scores[key] = entry
+        slot = key if key not in scores else f"{key}|{due}|{number}"
+        scores[slot] = entry
     return scores
 
 
@@ -3482,7 +3574,11 @@ def fit_history_snapshots(history):
 def _class_item_index(class_row):
     indexed = {}
     for item in (class_row or {}).get("items") or []:
-        key = _history_item_key(item.get("title"))
+        key = _history_item_identity(
+            item.get("title"),
+            item.get("due") or "",
+            item.get("id") or item.get("number") or "",
+        )
         if key:
             indexed[key] = item
     return indexed
@@ -3526,9 +3622,7 @@ def diff_change_events(today_snap, yesterday_snap, today=None):
         now_items = _class_item_index(now)
         prev_items = _class_item_index(prev)
         yesterday_d = _parse_iso_date((yesterday_snap or {}).get("date"))
-        for key in sorted(set(now_items) | set(prev_items)):
-            cur = now_items.get(key)
-            old = prev_items.get(key)
+        for _key, cur, old in _pair_class_items(now_items, prev_items):
             cur_state = (cur or {}).get("state")
             old_state = (old or {}).get("state")
             title = ((cur or old) or {}).get("title") or ""
@@ -3602,7 +3696,7 @@ def ungraded_streak_events(snapshots, today=None):
             first = None
             broken = False
             for day, indexed in series:
-                row = indexed.get(key)
+                row = _lookup_series_item(indexed, key)
                 if row is None:
                     continue
                 if row.get("state") == "marked":
@@ -3732,10 +3826,28 @@ def _strip_stale_snapshot_items(snaps):
     return stripped
 
 
+def _pacific_date_from_captured(captured_at):
+    if captured_at is None:
+        return pacific_today()
+    dt = captured_at
+    if isinstance(dt, str):
+        raw = dt.strip()
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return pacific_today()
+    if isinstance(dt, datetime):
+        if dt.tzinfo is not None:
+            return dt.astimezone(PACIFIC).date()
+        return dt.date()
+    return pacific_today()
+
+
 def build_student_snapshot(student_data, class_analytics_list, captured_at=None, include_items=False, prior_items=None):
     """Compact daily snapshot for one student."""
     now = captured_at or datetime.now(timezone.utc)
-    date_str = pacific_today().isoformat()
+    snap_date = _pacific_date_from_captured(captured_at)
+    date_str = snap_date.isoformat()
     classes = {}
     # Include schedule-only rows so new-term days still have a baseline before grades post
     for class_meta in student_data.get("classes") or []:
@@ -3766,7 +3878,7 @@ def build_student_snapshot(student_data, class_analytics_list, captured_at=None,
             "aeries_trend": trend.get("direction") if isinstance(trend, dict) else None,
         }
     if include_items:
-        today = pacific_today_dt()
+        today = datetime(snap_date.year, snap_date.month, snap_date.day)
         prior_items = prior_items or {}
         for class_meta in student_data.get("classes") or []:
             name = (class_meta.get("course_name") or "").strip()
@@ -4379,17 +4491,19 @@ def assignment_due_state(assignment, today, kind=None, is_missing=False):
         return None
     days = (due_d - today_d).days
     scored = assignment_has_score_mark(assignment)
-    missing = bool(is_missing or kind == "missing")
-    if scored and days < 0:
+    missing = bool(
+        is_missing
+        or kind == "missing"
+        or (assignment.get("aeries_missing") and not scored)
+    )
+    if scored:
         return "completed"
-    if days == 0 and not scored:
+    if days == 0:
         return "today"
     if days > 0:
         return "upcoming"
     if missing:
         return "overdue"
-    if days == 0 and scored:
-        return "completed"
     return "pending"
 
 
@@ -4519,9 +4633,9 @@ def analyze_class(class_meta, assignments, today):
         if not due:
             continue
         days_diff = (due - today).days
-        if a.get("points_earned") is not None and -14 <= days_diff < 0:
+        if a.get("points_earned") is not None and days_diff >= -14:
             recent.append(a)
-        elif 0 <= days_diff <= 14 and a.get("points_earned") is None:
+        elif 0 <= days_diff <= 14 and not assignment_has_score_mark(a):
             upcoming.append(a)
 
     recent.sort(key=lambda a: parse_due_date(a.get("due_date")) or datetime.min, reverse=True)
@@ -4803,9 +4917,12 @@ def build_tonight_plan(class_analytics, limit=3):
             or not course
             or assignment.get("turned_in")
             or assignment.get("turned_in_classroom")
+            or assignment_has_score_mark(assignment)
         ):
             return
-        key = (_norm_course_name(course), name.lower())
+        cr = assignment.get("classroom") or {}
+        item_id = str(assignment.get("number") or assignment.get("id") or (cr.get("id") if isinstance(cr, dict) else "") or "").strip()
+        key = (_norm_course_name(course), name.lower(), str(assignment.get("due_date") or "").strip(), item_id)
         if key in seen:
             return
         seen.add(key)
@@ -4862,6 +4979,8 @@ def _view_assignment(assignment, today, kind):
         or formatted.get("name")
         or ""
     )
+    if (assignment or {}).get("number") not in (None, ""):
+        formatted["number"] = assignment["number"]
     if (assignment or {}).get("comment"):
         formatted["comment"] = assignment["comment"]
     if (assignment or {}).get("extra_credit"):
@@ -4932,6 +5051,7 @@ def build_student_view(student_data, history_context=None):
             a for a in assignments
             if is_past_due_ungraded(a, today) and id(a) not in missing_ids
         ]
+        awaiting_ids = {id(a) for a in awaiting}
         awaiting.sort(key=lambda a: parse_due_date(a.get("due_date")) or datetime.min)
         hist_cls = (history_context.get("classes") or {}).get(name) or {}
         upcoming = []
@@ -4941,12 +5061,54 @@ def build_student_view(student_data, history_context=None):
             if not due:
                 continue
             days_diff = (due - today).days
-            if assignment.get("points_earned") is not None and -14 <= days_diff < 0:
+            if assignment.get("points_earned") is not None and days_diff >= -14:
                 recent.append(assignment)
-            elif 0 <= days_diff <= 14 and assignment.get("points_earned") is None:
+            elif 0 <= days_diff <= 14 and not assignment_has_score_mark(assignment):
                 upcoming.append(assignment)
+        upcoming_ids = {id(a) for a in upcoming}
+
+        cr_context = classroom.class_context(
+            student_data, class_meta, today, assignments=assignments
+        )
+        upcoming_keys = {
+            (
+                (a.get("description") or a.get("name") or "").strip().lower(),
+                str(a.get("due_date") or "").strip(),
+                str(a.get("number") or a.get("id") or ((a.get("classroom") or {}).get("id") if isinstance(a.get("classroom"), dict) else "") or "").strip(),
+            )
+            for a in upcoming
+        }
+        for pseudo in classroom.pseudo_assignments(cr_context):
+            due = parse_due_date(pseudo.get("due_date"))
+            if not due:
+                continue
+            days_diff = (due - today).days
+            if 0 <= days_diff <= 14:
+                pkey = (
+                    (pseudo.get("description") or pseudo.get("name") or "").strip().lower(),
+                    str(pseudo.get("due_date") or "").strip(),
+                    str(((pseudo.get("classroom") or {}).get("id") if isinstance(pseudo.get("classroom"), dict) else "") or "").strip(),
+                )
+                if pkey not in upcoming_keys:
+                    upcoming_keys.add(pkey)
+                    upcoming.append(pseudo)
+
         recent.sort(key=lambda a: parse_due_date(a.get("due_date")) or datetime.min, reverse=True)
         upcoming.sort(key=lambda a: parse_due_date(a.get("due_date")) or datetime.min)
+
+        def _assignment_bucket(a):
+            aid = id(a)
+            if aid in missing_ids:
+                return "missing"
+            if aid in awaiting_ids:
+                return "pending"
+            if aid in upcoming_ids:
+                return "upcoming"
+            if not assignment_has_score_mark(a):
+                due = parse_due_date(a.get("due_date"))
+                if due and due >= today:
+                    return "upcoming"
+            return "recent"
 
         tonight_name = ""
         for item in tonight.get("items") or []:
@@ -4986,7 +5148,7 @@ def build_student_view(student_data, history_context=None):
             "newly_missing": list(hist_cls.get("newly_missing") or []),
             "upcoming": [_view_assignment(a, today, "upcoming") for a in upcoming],
             "recent": [_view_assignment(a, today, "recent") for a in recent],
-            "assignments": [_view_assignment(a, today, "recent") for a in assignments],
+            "assignments": [_view_assignment(a, today, _assignment_bucket(a)) for a in assignments],
             "pct_history": trend.get("pct_history") or [],
             "delta_7d": trend.get("delta_7d"),
             "delta_14d": trend.get("delta_14d"),
@@ -4994,9 +5156,7 @@ def build_student_view(student_data, history_context=None):
             "span_window": trend.get("span_window"),
             "phantom_zero": analyzed.get("phantom_zero"),
             "counted_insight": class_meta.get("counted_insight"),
-            "classroom": classroom.class_context(
-                student_data, class_meta, today, assignments=assignments
-            ),
+            "classroom": cr_context,
         })
 
     classroom_captured = ((student_data.get("classroom") or {}).get("captured_at") or "")

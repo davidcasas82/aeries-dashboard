@@ -62,7 +62,7 @@ def score_entries(scores):
             continue
         earned, possible, due, number, category = parts
         entries.append({
-            "key": key,
+            "key": key.split("|", 1)[0],
             "earned": earned,
             "possible": possible,
             "due": due,

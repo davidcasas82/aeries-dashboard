@@ -407,7 +407,13 @@ def _upcoming(cls, model, today):
     items = []
     for a in cls.get("assignments") or []:
         possible = a.get("points_possible")
-        if a.get("points_earned") is not None or not possible:
+        if (
+            a.get("points_earned") is not None
+            or not possible
+            or _STATUS_CODE.search(str(a.get("score_raw") or ""))
+            or _STATUS_CODE.search(str(a.get("score_status") or ""))
+            or _STATUS_CODE.search(str(a.get("status") or ""))
+        ):
             continue
         due = _parse_due(a.get("due_date") or a.get("due"))
         title = (a.get("description") or a.get("title") or "").strip()

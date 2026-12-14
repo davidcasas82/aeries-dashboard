@@ -2895,7 +2895,7 @@
             const due = parseDate(a.due_date);
             if (!due || due >= TODAY) return false;
             if (assignmentHasScoreMark(a)) return false;
-            return a.points_earned === null;
+            return a.points_earned == null;
         }
 
         // Aeries stamps Date Completed when work was handed in — usually in class.
@@ -4366,21 +4366,43 @@
             return { trend: 'down', symbol: '▾', text: `down ${pts} pts` };
         }
 
+        function glanceIsoDay(d) {
+            if (!d) return '';
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function glanceWorkItemId(a) {
+            if (!a || typeof a !== 'object') return '';
+            const cr = a.classroom || {};
+            return String(a.number || a.id || cr.id || '').trim();
+        }
+
+        function glanceWorkDedupeKey(a) {
+            const name = String((a && (a.description || a.name || a.title)) || '').trim().toLowerCase();
+            const due = glanceWorkDue(a);
+            const dueS = due ? glanceIsoDay(due) : String((a && (a.due_date || a.due)) || '').trim();
+            return `${name}|${dueS}|${glanceWorkItemId(a)}`;
+        }
+
         function glanceWork(profile) {
             const upcoming = [...(profile.upcoming || [])];
             const missing = (profile.missing || []).filter(a => !glanceSubmitted(a));
             const cr = profile.classroom || {};
-            const seen = new Set(upcoming.map(a => String(a.description || a.name || '').toLowerCase()));
+            const seen = new Set(upcoming.map(a => glanceWorkDedupeKey(a)));
             for (const e of cr.classroom_only || []) {
                 const title = (e.title || '').trim();
-                if (!title || seen.has(title.toLowerCase())) continue;
-                upcoming.push({
+                if (!title) continue;
+                const cand = {
                     description: title,
                     name: title,
                     due_date: e.due_date || '',
                     source: 'classroom',
                     classroom: e,
-                });
+                };
+                const key = glanceWorkDedupeKey(cand);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                upcoming.push(cand);
             }
             return { upcoming, missing };
         }
@@ -4615,21 +4637,26 @@
             const raws = [];
             for (const a of (profile && profile.assignments) || []) {
                 const name = glanceWorkName(a);
-                if (!name || seen.has(name.toLowerCase())) continue;
-                seen.add(name.toLowerCase());
+                if (!name) continue;
+                const key = glanceWorkDedupeKey(a);
+                if (seen.has(key)) continue;
+                seen.add(key);
                 raws.push(a);
             }
             for (const extra of (profile && profile.classroom && profile.classroom.classroom_only) || []) {
                 const title = String(extra.title || extra.name || '').trim();
-                if (!title || seen.has(title.toLowerCase())) continue;
-                seen.add(title.toLowerCase());
-                raws.push({
+                if (!title) continue;
+                const cand = {
                     name: title,
                     description: title,
                     due_date: extra.due_date || extra.due || '',
                     source: 'classroom',
                     classroom: extra,
-                });
+                };
+                const key = glanceWorkDedupeKey(cand);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                raws.push(cand);
             }
             return raws;
         }
@@ -4988,10 +5015,11 @@
                 for (const item of glanceRawWork(p)) {
                     const name = glanceWorkName(item);
                     if (!name) continue;
-                    const key = `${course.toLowerCase()}|${name.toLowerCase()}`;
+                    const key = `${course.toLowerCase()}|${glanceWorkDedupeKey(item)}`;
                     if (seen.has(key)) continue;
                     seen.add(key);
                     const due = glanceWorkDue(item);
+                    const itemKey = [name, due ? glanceIsoDay(due) : '', glanceWorkItemId(item)].filter(Boolean).join('-');
                     if (glanceNotOpenWork(item)) {
                         suppressed += 1;
                         continue;
@@ -5001,7 +5029,7 @@
                         dueSoon.push(glanceBandItem(p, {
                             band: 'due_soon', kind: 'due_soon', icon: '→',
                             label: 'No due date.',
-                            title: name, itemKey: name, due: null,
+                            title: name, itemKey, due: null,
                         }));
                         continue;
                     }
@@ -5010,7 +5038,7 @@
                     dueSoon.push(glanceBandItem(p, {
                         band: 'due_soon', kind: 'due_soon', icon: '→',
                         label: glanceDueWhenLabel(due),
-                        title: name, itemKey: name, due,
+                        title: name, itemKey, due,
                     }));
                 }
             }
