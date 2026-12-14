@@ -479,13 +479,15 @@ async function assertMinFontSize(page, minPx) {
 }
 
 const VIEWPORTS = [
-  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 18, desktop: false },
-  { name: 'laptop-1440x900', width: 1440, height: 900, expectedFont: 18, desktop: true },
-  { name: 'car-1920x1200', width: 1920, height: 1200, expectedFont: 22, desktop: true },
+  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 18, desktop: false, hasTouch: true },
+  { name: 'laptop-1440x900', width: 1440, height: 900, expectedFont: 16, desktop: true, hasTouch: false },
+  { name: 'car-1920x1200', width: 1920, height: 1200, expectedFont: 22, desktop: true, hasTouch: true },
 ];
 
 for (const vp of VIEWPORTS) {
-  test(`Clean Modern 4-tab shell at ${vp.name}`, async ({ page }) => {
+  test.describe(`viewport ${vp.name}`, () => {
+    test.use({ hasTouch: vp.hasTouch });
+    test(`Clean Modern 4-tab shell at ${vp.name}`, async ({ page }) => {
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
     page.on('console', (msg) => {
@@ -731,6 +733,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
   });
 }
 
@@ -1173,3 +1176,159 @@ test('Help tab works on direct ?tab=help load, student switch, and refresh witho
   await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
   await expect(page.locator('#inlineProgress')).toContainText('No progress history yet for Student 2.');
 });
+
+const CLASS_CARD_LAYOUT_CASES = [
+  { name: 'laptop-1280x800', width: 1280, height: 800, hasTouch: false, expectedHtmlFs: 16, minFs: 15 },
+  { name: 'laptop-1440x900', width: 1440, height: 900, hasTouch: false, expectedHtmlFs: 16, minFs: 15 },
+  { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 18, minFs: 17 },
+  { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 18, minFs: 17 },
+];
+
+for (const vc of CLASS_CARD_LAYOUT_CASES) {
+  test.describe(`class card geometry ${vc.name}`, () => {
+    test.use({ hasTouch: vc.hasTouch });
+    test(`class cards never overflow or collide name with % at ${vc.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: vc.width, height: vc.height });
+      await mountSyntheticRoutes(page);
+
+      const tightClasses = [
+        {
+          period: 1, course_name: 'Alg II Bus Mang', teacher: 'Teacher A', percent: '74', mark: 'C',
+          urgency: 'watch', delta_7d: -2.3, pct_history: [76.3, 75.0, 74.0],
+          missing_count: 0, missing: [], awaiting_count: 8, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 2, course_name: 'Int Eng&Marktg', teacher: 'Teacher B', percent: '76', mark: 'C',
+          urgency: 'watch', delta_7d: -1.0, pct_history: [77.0, 76.0],
+          missing_count: 0, missing: [], awaiting_count: 4, awaiting: [],
+          upcoming: [{ title: 'Essay', due_date: '12/18/2026', points_possible: 20 }],
+          recent: [], assignments: [],
+        },
+        {
+          period: 3, course_name: 'Physics & Eng', teacher: 'Teacher C', percent: '76', mark: 'C',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [76.0, 76.0],
+          missing_count: 0, missing: [], awaiting_count: 1, awaiting: [],
+          upcoming: [{ title: 'Lab', due_date: '12/19/2026', points_possible: 25 }],
+          recent: [], assignments: [],
+        },
+        {
+          period: 4, course_name: 'Span 1 (IVC)', teacher: 'Teacher D', percent: '', mark: '',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+      ];
+
+      await page.route('**/v1/grades/latest', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            latest: {
+              ...SYNTHETIC_LATEST,
+              students: [
+                {
+                  ...SYNTHETIC_LATEST.students[0],
+                  classes: tightClasses.map((c) => ({
+                    period: c.period, course_name: c.course_name, teacher: c.teacher, percent: c.percent, mark: c.mark,
+                  })),
+                  view: { classes: tightClasses },
+                },
+              ],
+            },
+          }),
+        })
+      );
+      await page.route('**/v1/docs/aeries/progress', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            doc: {
+              as_of: '2026-12-13',
+              students: [
+                {
+                  sn: '1001',
+                  name: 'Student 1',
+                  summary: '',
+                  classes: [
+                    {
+                      course: 'Alg II Bus Mang',
+                      letter: 'C',
+                      percent: 74,
+                      was_now: { text: 'was C 76% Dec 9 → now C 74%', direction: 'down' },
+                      series: [{ date: '2026-12-09', pct: 76 }, { date: '2026-12-13', pct: 74 }],
+                    },
+                    {
+                      course: 'Int Eng&Marktg',
+                      letter: 'C',
+                      percent: 76,
+                      was_now: { text: 'was C 77% Dec 10 → now C 76%', direction: 'down' },
+                      series: [{ date: '2026-12-10', pct: 77 }, { date: '2026-12-13', pct: 76 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        })
+      );
+
+      await page.goto('/');
+      await page.locator('#pinInput').fill(FIXTURE_PIN);
+      await page.locator('#unlockBtn').click();
+      await expect(page.locator('.class-card')).toHaveCount(4);
+      await expect(page.locator('.cc-was', { hasText: 'was C 76% Dec 9 → now C 74%' })).toBeVisible();
+      await expect(page.locator('.cc-was', { hasText: 'was C 77% Dec 10 → now C 76%' })).toBeVisible();
+
+      const htmlFs = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      expect(htmlFs).toBe(vc.expectedHtmlFs);
+      await assertMinFontSize(page, vc.minFs);
+
+      const geometryIssues = await page.evaluate(() => {
+        const issues = [];
+        for (const card of document.querySelectorAll('.class-card')) {
+          const cr = card.getBoundingClientRect();
+          const title = card.querySelector('.cc-body h3');
+          const pct = card.querySelector('.cc-pct');
+          const course = title ? title.textContent.trim() : '(unknown)';
+          if (card.scrollWidth > card.clientWidth + 1.5) {
+            issues.push(`card horizontal overflow on "${course}" (${Math.round(card.scrollWidth - card.clientWidth)}px)`);
+          }
+          for (const el of card.querySelectorAll('.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-was, .cc-meta')) {
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) continue;
+            if (r.right > cr.right + 1.5) {
+              issues.push(`"${el.className || el.tagName}" overflows right edge of "${course}" by ${Math.round(r.right - cr.right)}px`);
+            }
+            if (r.left < cr.left - 1.5) {
+              issues.push(`"${el.className || el.tagName}" overflows left edge of "${course}" by ${Math.round(cr.left - r.left)}px`);
+            }
+            if (r.bottom > cr.bottom + 1.5) {
+              issues.push(`"${el.className || el.tagName}" overflows bottom edge of "${course}" by ${Math.round(r.bottom - cr.bottom)}px`);
+            }
+            if (el.scrollWidth > el.clientWidth + 1.5) {
+              issues.push(`"${el.className || el.tagName}" clipped horizontally in "${course}" (${Math.round(el.scrollWidth - el.clientWidth)}px)`);
+            }
+          }
+          if (title && pct) {
+            const tr = title.getBoundingClientRect();
+            const pr = pct.getBoundingClientRect();
+            const verticallyOverlaps = tr.top < pr.bottom - 1 && pr.top < tr.bottom - 1;
+            if (verticallyOverlaps && tr.right > pr.left + 0.5) {
+              issues.push(`title overlaps % on "${course}" (titleRight=${Math.round(tr.right)}, pctLeft=${Math.round(pr.left)})`);
+            }
+          }
+        }
+        return issues;
+      });
+      expect(geometryIssues).toEqual([]);
+
+      if (process.env.CAPTURE_ARTIFACTS === '1' && vc.name === 'laptop-1440x900') {
+        fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-laptop-1440x900.png'), fullPage: false });
+      }
+    });
+  });
+}
