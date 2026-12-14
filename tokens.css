@@ -1,0 +1,30 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("assets/fonts/inter-latin-var.woff2") format("woff2");
+}
+
+/* Option 2 — Clean Modern (iOS-like light): cool gray canvas, white cards, one indigo accent */
+:root{
+  --font-body:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+  --font-display:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif;
+  --bg:#f1f3f8; --surface:#ffffff; --surface-2:#e5e8f0; --border:#e1e5ee; --border-strong:#c9cfdd;
+  --text:#0e1424; --text-muted:#4a5468;
+  --accent:#4338ca; --accent-dark:#3730a3; --accent-ink:#ffffff; --accent-soft:#e9e8fd;
+  --missing:#c0211d; --missing-bg:#fde8e6; --wait:#8a5200; --wait-bg:#fdf0d4; --due:#4338ca; --due-bg:#e9e8fd;
+  --up:#12803a; --down:#c0211d;
+  --grade-a:#12803a; --grade-a-bg:#dff5e6;
+  --grade-b:#0b6f9a; --grade-b-bg:#dcf0f9;
+  --grade-c:#946200; --grade-c-bg:#fdf0cf;
+  --grade-d:#b8460a; --grade-d-bg:#fee3d0;
+  --grade-f:#c0211d; --grade-f-bg:#fde0de;
+  --radius-card:22px; --radius-chip:12px; --radius-tile:14px; --gap:1rem;
+  --shadow-card:0 1px 2px rgba(14,20,36,.04),0 6px 20px -10px rgba(14,20,36,.12);
+  --shadow-raised:0 2px 6px rgba(14,20,36,.08),0 14px 30px -14px rgba(14,20,36,.28);
+  --fs-meta:.875rem; --fs-body:1rem; --fs-lead:1.125rem; --fs-title:1.1875rem; --fs-sec:1.25rem; --fs-h1:2.3rem; --fs-grade:1.5rem;
+  --btn-radius:16px; --btn-height:3.25rem;
+  --btn-primary-bg:#4338ca; --btn-primary-fg:#fff; --btn-primary-shadow:0 8px 18px -8px rgba(67,56,202,.7);
+  --btn-secondary-bg:#e9e8fd; --btn-secondary-fg:#3730a3; --btn-secondary-shadow:none;
+}
