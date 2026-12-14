@@ -15,7 +15,7 @@ body{
 body.opt2{
   --fs-meta:max(.9445rem, 17px);
 }
-.nowrap{white-space:nowrap}
+.nowrap,.meta-seg{white-space:nowrap}
 h1,h2,h3,p,ul{margin:0;padding:0}
 h1,h2,h3{font-family:var(--font-display);letter-spacing:-.015em}
 ul{list-style:none}
@@ -411,6 +411,12 @@ svg.ico{
   margin-top:.12rem;
 }
 .ai-sub-row .ai-sub{margin-top:0}
+.ai-sub-row .meta-seg{
+  display:inline-flex;
+  align-items:center;
+  font-size:var(--fs-meta);
+  color:var(--text-muted);
+}
 .weight-pill{
   display:inline-flex;
   align-items:center;
@@ -1271,6 +1277,8 @@ svg.ico{
   .content{padding:.75rem .65rem 1.75rem}
   .filter-row.scroll-row{margin-inline:-.65rem;padding-inline:.65rem}
   .section-card,.attn{padding:.75rem .7rem}
+  .attn-item{gap:.45rem}
+  .date-tile{width:3rem}
   .chips{grid-template-columns:repeat(2,minmax(0,1fr))}
   .chips > :last-child:nth-child(3){
     grid-column:1 / -1;

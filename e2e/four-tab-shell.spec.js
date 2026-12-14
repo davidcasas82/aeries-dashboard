@@ -271,6 +271,14 @@ async function mountSyntheticRoutes(page) {
 async function assertSingleLinePillsAndNoTrailingDot(page) {
   const issues = await page.evaluate(() => {
     const out = [];
+    const countLineBoxes = (rects) => {
+      const lines = [];
+      for (const rr of rects) {
+        if (rr.width <= 0 || rr.height <= 0) continue;
+        if (!lines.some((y) => Math.abs(y - rr.top) <= 6)) lines.push(rr.top);
+      }
+      return lines.length;
+    };
     const pillSelector = [
       '.weight-pill',
       '.help-miss-pill',
@@ -288,10 +296,9 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
       if (r.width <= 0 || r.height <= 0) continue;
       const range = document.createRange();
       range.selectNodeContents(el);
-      const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
-      const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
-      if (tops.size > 1) {
-        out.push(`wrapped pill: "${el.textContent.trim()}" (${tops.size} lines)`);
+      const n = countLineBoxes(Array.from(range.getClientRects()));
+      if (n > 1) {
+        out.push(`wrapped pill: "${el.textContent.trim()}" (${n} lines)`);
       }
     }
     for (const chip of document.querySelectorAll('.chip')) {
@@ -303,28 +310,40 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
         for (const n of chip.childNodes) {
           if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
             range.selectNodeContents(n);
-            const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
-            const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
-            if (tops.size > 1) out.push(`wrapped chip: "${chip.textContent.trim()}"`);
+            if (countLineBoxes(Array.from(range.getClientRects())) > 1) {
+              out.push(`wrapped chip: "${chip.textContent.trim()}"`);
+            }
           }
         }
       } else {
         range.selectNodeContents(label);
-        const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
-        const tops = new Set(rects.map((rr) => Math.round(rr.top / 4)));
-        if (tops.size > 1) out.push(`wrapped chip label: "${label.textContent.trim()}"`);
+        if (countLineBoxes(Array.from(range.getClientRects())) > 1) {
+          out.push(`wrapped chip label: "${label.textContent.trim()}"`);
+        }
       }
     }
-    // Verify no visual text line ends with a stranded middot '·'
-    for (const container of document.querySelectorAll('.ai-sub-row, .ai-sub, #statusText')) {
-      const r = container.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) continue;
-      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    // Check every visible text node in #appShell: no visual line box may end with '·'
+    const app = document.getElementById('appShell');
+    if (app) {
+      const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
         const text = node.textContent || '';
         if (!text.includes('·')) continue;
-        // Walk characters to detect if any '·' is the last non-space char on its visual line
+        const parent = node.parentElement;
+        if (!parent) continue;
+        const pr = parent.getBoundingClientRect();
+        if (pr.width <= 0 || pr.height <= 0) continue;
+        const block = parent.closest('p, li, button, h1, h2, h3, div, .ai-sub, .ai-due-front, .cc-meta, #statusText') || parent;
+        const blockTextNodes = [];
+        const bw = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let bn;
+        while ((bn = bw.nextNode())) {
+          if (bn.parentElement && bn.parentElement.getBoundingClientRect().width > 0) {
+            blockTextNodes.push(bn);
+          }
+        }
+        const myIdx = blockTextNodes.indexOf(node);
         for (let i = 0; i < text.length; i++) {
           if (text[i] !== '·') continue;
           const dotRange = document.createRange();
@@ -332,18 +351,38 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
           dotRange.setEnd(node, i + 1);
           const dotRect = dotRange.getBoundingClientRect();
           if (!dotRect || dotRect.width <= 0) continue;
-          // Find next non-whitespace char in same text node
-          let j = i + 1;
-          while (j < text.length && /\s/.test(text[j])) j++;
-          if (j < text.length) {
-            const nextRange = document.createRange();
-            nextRange.setStart(node, j);
-            nextRange.setEnd(node, j + 1);
-            const nextRect = nextRange.getBoundingClientRect();
-            if (nextRect && nextRect.top > dotRect.bottom - 2) {
-              out.push(`line ends with middot in "${container.textContent.trim()}"`);
+          // Find the very next non-whitespace character in the same block (even across sibling spans)
+          let nextRect = null;
+          let found = false;
+          for (let ni = myIdx; ni < blockTextNodes.length && !found; ni++) {
+            const tn = blockTextNodes[ni];
+            const t = tn.textContent || '';
+            const startPos = ni === myIdx ? i + 1 : 0;
+            for (let j = startPos; j < t.length; j++) {
+              if (!/\s/.test(t[j])) {
+                const nr = document.createRange();
+                nr.setStart(tn, j);
+                nr.setEnd(tn, j + 1);
+                nextRect = nr.getBoundingClientRect();
+                found = true;
+                break;
+              }
             }
           }
+          if (nextRect && nextRect.width > 0 && nextRect.top > dotRect.bottom - 2) {
+            out.push(`line ends with middot in "${block.textContent.replace(/\s+/g, ' ').trim()}"`);
+          }
+        }
+      }
+      // Check every visible .meta-seg and .nowrap segment fits within its container
+      for (const seg of app.querySelectorAll('.meta-seg, .nowrap')) {
+        const sr = seg.getBoundingClientRect();
+        if (sr.width <= 0 || sr.height <= 0) continue;
+        const container = seg.closest('p, li, button, section, header, .card, .ai-sub-row, .ai-sub, .ai-due-front, .cc-meta, #statusLine') || seg.parentElement;
+        if (!container) continue;
+        const cr = container.getBoundingClientRect();
+        if (cr.width > 0 && sr.right > cr.right + 1.5) {
+          out.push(`nowrap segment overflows container: "${seg.textContent.trim()}" (${Math.round(sr.right - cr.right)}px)`);
         }
       }
     }
@@ -684,6 +723,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
     await page.locator(`#tabNav [data-tab="${tab}"]`).click();
     await expect(page.locator('#statusLine')).toBeVisible();
     await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
+    await assertSingleLinePillsAndNoTrailingDot(page);
   }
 
   // Red very-stale (2 missed scheduled scrapes: Dec 13 & Dec 14 missed)
@@ -709,6 +749,11 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await expect(page.locator('#statusText')).toHaveText('Not updated since Dec 12', { useInnerText: true });
   await expect(page.locator('#statusLine')).toHaveAttribute('title', /Not updated since Dec 12, 1:25 AM PT/);
   await assertStatusSingleLine('very-stale');
+  for (const tab of ['home', 'upcoming', 'done', 'help']) {
+    await page.locator(`#tabNav [data-tab="${tab}"]`).click();
+    await assertSingleLinePillsAndNoTrailingDot(page);
+  }
+  await page.locator('#tabNav [data-tab="home"]').click();
   await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
   await assertMinFontSize(page, 17);
 
@@ -833,7 +878,7 @@ test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow,
     expect(clippedChips).toEqual([]);
   }
 
-  // Also verify stale and very-stale headers at 320px stay <= 2 rows with zero overflow
+  // Also verify stale and very-stale headers at 320px across every tab stay <= 2 rows with zero overflow or trailing middots
   for (const [label, stamp, expectedState] of [
     ['stale', '2026-12-13T09:25:00Z', 'stale'],
     ['very-stale', '2026-12-12T09:25:00Z', 'very-stale'],
@@ -847,13 +892,16 @@ test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow,
     );
     await page.reload();
     await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', expectedState);
-    const metrics = await page.evaluate(() => ({
-      docOverflow: document.documentElement.scrollWidth - window.innerWidth,
-      statusHeight: document.getElementById('statusText').getBoundingClientRect().height,
-    }));
-    expect(metrics.docOverflow, `320px overflow in ${label}`).toBeLessThanOrEqual(1);
-    expect(metrics.statusHeight, `320px statusText <= 2 rows in ${label}`).toBeLessThanOrEqual(58);
-    await assertSingleLinePillsAndNoTrailingDot(page);
+    for (const tab of ['home', 'upcoming', 'done', 'help']) {
+      await page.locator(`#tabNav [data-tab="${tab}"]`).click();
+      const metrics = await page.evaluate(() => ({
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        statusHeight: document.getElementById('statusText').getBoundingClientRect().height,
+      }));
+      expect(metrics.docOverflow, `320px overflow on ${tab} in ${label}`).toBeLessThanOrEqual(1);
+      expect(metrics.statusHeight, `320px statusText <= 2 rows on ${tab} in ${label}`).toBeLessThanOrEqual(58);
+      await assertSingleLinePillsAndNoTrailingDot(page);
+    }
   }
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {

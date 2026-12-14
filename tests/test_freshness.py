@@ -59,6 +59,7 @@ def _eval_freshness(data: dict, now_iso: str, student=None, tz: str | None = Non
             _extract_fn(INDEX_HTML, "esc"),
             _extract_fn(INDEX_HTML, "utcScheduleDayBounds"),
             _extract_fn(INDEX_HTML, "missedScheduledScrapes"),
+            _extract_fn(INDEX_HTML, "metaLine"),
             _extract_fn(INDEX_HTML, "formatShortMonthDay"),
             _extract_fn(INDEX_HTML, "freshnessStatusView"),
             (

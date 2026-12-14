@@ -1142,7 +1142,7 @@
                 ? `Tustin USD’s last day was ${last}. `
                 : '';
             const resumeHtml = resume
-                ? `Grades resume after first day — <span class="nowrap">${esc(resume)}</span>`
+                ? `Grades resume after first day <span class="nowrap">${esc(resume)}</span>`
                 : 'Grades resume on the first instructional day.';
             return `
                 <section class="card empty-term-card" aria-label="School year ended">
@@ -2579,6 +2579,18 @@
             return 2;
         }
 
+        function metaLine(segments, opts) {
+            const raw = Boolean(opts && opts.raw);
+            const items = (segments || []).filter(s => s != null && String(s).trim() !== '');
+            if (!items.length) return '';
+            return items.map((seg, i) => {
+                const body = raw ? String(seg) : esc(String(seg));
+                return i === 0
+                    ? `<span class="meta-seg">${body}</span>`
+                    : `<span class="meta-seg">·&nbsp;${body}</span>`;
+            }).join(' ');
+        }
+
         function formatShortMonthDay(iso) {
             if (!iso) return '';
             const d = new Date(`${iso}T12:00:00`);
@@ -2625,11 +2637,10 @@
             if (paused) {
                 const label = summer ? 'Summer break' : 'No school';
                 const resumeStr = formatShortMonthDay(sess.next_first_day);
-                const shortText = resumeStr ? `${label} · back ${resumeStr}` : `${label} · grades paused`;
-                const shortHtml = resumeStr
-                    ? `${label} · <span class="nowrap">back ${esc(resumeStr)}</span>`
-                    : `${label} · <span class="nowrap">grades paused</span>`;
-                const desktopExtra = dateStr ? `<span class="status-detail"> · updated <span class="nowrap">${esc(dateStr)}</span></span>` : '';
+                const secondSeg = resumeStr ? `back ${resumeStr}` : 'grades paused';
+                const shortText = `${label} · ${secondSeg}`;
+                const shortHtml = metaLine([label, secondSeg]);
+                const desktopExtra = dateStr ? `<span class="status-detail"> <span class="meta-seg">·&nbsp;updated ${esc(dateStr)}</span></span>` : '';
                 const detail = dateStr ? `${shortText} · last updated ${dateStr}` : shortText;
                 return {
                     state: summer ? 'summer' : 'no-school',
@@ -2659,7 +2670,7 @@
                     state: 'very-stale',
                     lineClass: 'status very-stale',
                     dotClass: 'dot err',
-                    html: `Not updated since <span class="nowrap">${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT · overnight check missed</span>`,
+                    html: `<span class="meta-seg">Not updated since ${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT · overnight check missed</span>`,
                     text: `Not updated since ${dateStr}`,
                     detail: `Not updated since ${fullWhen} · overnight check missed`,
                 };
@@ -2670,7 +2681,7 @@
                     state: 'stale',
                     lineClass: 'status stale',
                     dotClass: 'dot warn',
-                    html: `Missed last night · <span class="nowrap">updated ${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT</span>`,
+                    html: `${metaLine(['Missed last night', `updated ${dateStr}`])}<span class="status-detail">, ${esc(timeStr)} PT</span>`,
                     text: `Missed last night · updated ${dateStr}`,
                     detail: `Overnight check missed · Aeries updated ${fullWhen}`,
                 };
@@ -3179,11 +3190,11 @@
                 const classWaiting = waitingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
                 const classUpcoming = upcomingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
 
-                let firstBit = '<span class="nowrap">All work in</span>';
-                if (classMissing > 0) firstBit = `<b class="nowrap">${classMissing} missing</b>`;
-                else if (classWaiting > 0) firstBit = `<span class="nowrap">${classWaiting} waiting</span>`;
-                const secondBit = `<span class="nowrap">${classUpcoming} upcoming</span>`;
-                const metaHtml = `<span class="cc-meta">${firstBit}<span class="sep"> · </span><br>${secondBit}</span>`;
+                let firstBit = 'All work in';
+                if (classMissing > 0) firstBit = `<b>${classMissing} missing</b>`;
+                else if (classWaiting > 0) firstBit = `${classWaiting} waiting`;
+                const secondBit = `${classUpcoming} upcoming`;
+                const metaHtml = `<span class="cc-meta">${metaLine([firstBit, secondBit], { raw: true })}</span>`;
 
                 return `<button type="button" class="class-card card ${tone}" data-glance="${esc(card.id)}" aria-label="Open detail for ${esc(card.course)}, ${esc(card.mark)}, ${esc(card.percent)}, ${esc(card.trend_text)}">
                     <span class="ring">
@@ -3214,8 +3225,8 @@
                         <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
-                            <span class="ai-sub">${esc(it.class_name)} · Not turned in</span>
-                            <span class="ai-when missing">${tile.label ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing'}</span>
+                            <span class="ai-sub">${metaLine([it.class_name, 'Not turned in'])}</span>
+                            <span class="ai-when missing">${tile.label ? `<span class="nowrap">Was due ${esc(tile.label)}</span>` : 'Missing'}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -3230,21 +3241,21 @@
                         <span class="date-tile t-due"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
-                            <span class="ai-sub">${esc(it.class_name)}${rel ? ` · ${esc(rel)}` : ''}</span>
-                            <span class="ai-when">${tile.label ? `Due <span class="nowrap">${esc(tile.label)}</span>` : 'Upcoming'}</span>
+                            <span class="ai-sub">${metaLine(rel ? [it.class_name, rel] : [it.class_name])}</span>
+                            <span class="ai-when">${tile.label ? `<span class="nowrap">Due ${esc(tile.label)}</span>` : 'Upcoming'}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
                 </li>`);
             });
             if (waitingItems.length > 0) {
-                const preview = waitingItems.slice(0, 3).map(it => it.title).join(' · ');
+                const previewHtml = metaLine(waitingItems.slice(0, 3).map(it => it.title));
                 attnRows.push(`<li>
                     <button type="button" class="attn-item wait" data-go-tab="upcoming" data-filter="waiting">
                         <span class="date-tile t-wait">${clockSvg()}</span>
                         <span>
                             <span class="ai-title">${waitingItems.length} waiting on a grade</span>
-                            <span class="ai-sub">${esc(preview)}</span>
+                            <span class="ai-sub">${previewHtml}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -3277,8 +3288,8 @@
             const yearBarHtml = yearFacts
                 ? `<div class="year-progress-compact" aria-label="School year progress">
                         <div class="year-progress-meta">
-                            <span>${yearFacts.quarter ? `${esc(yearFacts.quarter)} · ${esc(daysLeftCopy(yearFacts.quarterDaysLeft))}` : 'School year'}</span>
-                            <span class="nowrap">Year · ${esc(daysLeftCopy(yearFacts.yearDaysLeft))}</span>
+                            <span>${yearFacts.quarter ? metaLine([yearFacts.quarter, daysLeftCopy(yearFacts.quarterDaysLeft)]) : 'School year'}</span>
+                            <span>${metaLine(['Year', daysLeftCopy(yearFacts.yearDaysLeft)])}</span>
                         </div>
                         <div class="year-bar-track" role="img" aria-label="${esc(yearFacts.progressPct)}% through the school year">
                             <div class="year-bar-fill" style="width:${esc(yearFacts.progressPct)}%"></div>
@@ -3293,7 +3304,7 @@
                 main.innerHTML = `
                     <div class="page-head">
                         <h1>Home</h1>
-                        <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                        <p>${metaLine([todayLabel, cleanStudent.name])}</p>
                         ${sinceHtml}
                     </div>
                     ${renderEmptyTermCard()}`;
@@ -3304,7 +3315,7 @@
                 <div class="col-main">
                     <div class="page-head">
                         <h1>Home</h1>
-                        <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                        <p>${metaLine([todayLabel, cleanStudent.name])}</p>
                         ${yearBarHtml}
                         ${sinceHtml}
                     </div>
@@ -3359,14 +3370,14 @@
                 const tileInner = it.bucket === 'waiting'
                     ? clockSvg()
                     : `<span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span>`;
-                const relPrefix = dueDays === 0 ? 'Today · '
-                    : dueDays === 1 ? 'Tomorrow · '
-                    : (dueDays != null && dueDays > 1 && dueDays <= 7 ? `In ${dueDays} days · ` : 'Due ');
+                const relSeg = dueDays === 0 ? 'Today'
+                    : dueDays === 1 ? 'Tomorrow'
+                    : (dueDays != null && dueDays > 1 && dueDays <= 7 ? `In ${dueDays} days` : '');
                 const dueLead = it.bucket === 'missing'
-                    ? (tile.label ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing')
+                    ? (tile.label ? `<span class="nowrap">Was due ${esc(tile.label)}</span>` : 'Missing')
                     : it.bucket === 'waiting'
-                        ? (tile.label ? `Due <span class="nowrap">${esc(tile.label)}</span> · ${it.turned_in_on ? 'Turned in' : 'Waiting on a grade'}` : 'Waiting on a grade')
-                        : (tile.label ? `${esc(relPrefix)}<span class="nowrap">${esc(tile.label)}</span>` : 'No due date');
+                        ? (tile.label ? metaLine([`Due ${tile.label}`, it.turned_in_on ? 'Turned in' : 'Waiting on a grade']) : 'Waiting on a grade')
+                        : (tile.label ? (relSeg ? metaLine([relSeg, tile.label]) : `<span class="nowrap">Due ${esc(tile.label)}</span>`) : 'No due date');
                 const weight = categoryWeightFor(student, it.class_name, it.category);
                 const weightParts = [];
                 if (it.category) weightParts.push(weight ? `${it.category} · ${weight}%` : it.category);
@@ -3403,7 +3414,7 @@
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Upcoming</h1>
-                    <p>${esc(student.name)} · Everything due this year</p>
+                    <p>${metaLine([student.name, 'Everything due this year'])}</p>
                 </div>
                 <div class="filter-row" role="group" aria-label="Filter upcoming work">
                     <button type="button" class="pill-btn ${upcomingFilter === 'all' ? 'on' : ''}" data-up-filter="all">All (${allActive.length})</button>
@@ -3473,7 +3484,7 @@
                 const dInfo = doneItemDate(it);
                 const tile = formatTileDate(dInfo.raw);
                 const dateLead = tile.label
-                    ? `${dInfo.kind} <span class="nowrap">${esc(tile.label)}</span>`
+                    ? `<span class="nowrap">${esc(dInfo.kind)} ${esc(tile.label)}</span>`
                     : 'Completed';
                 const outcomeText = doneOutcomeLabel(pct);
                 const impact = findAssignmentGradeImpact(student, it);
@@ -3516,7 +3527,7 @@
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Done</h1>
-                    <p>${esc(student.name)} · ${items.length} finished · newest first</p>
+                    <p>${metaLine([student.name, `${items.length} finished`, 'newest first'])}</p>
                 </div>
                 <div class="filter-row scroll-row" role="group" aria-label="Filter completed work by class">${filterPills}</div>
                 <section class="card section-card">
@@ -3623,7 +3634,7 @@
                 .slice(0, 1)
                 .map((spot) => `<div class="prog-hit"><span class="name">${esc(item.course)} · ${esc(spot.name)}, ${esc(spot.weight)}% of the grade</span><span class="meta">${esc(spot.percent)}%</span></div>`));
             return `<p class="prog-summary">${esc(student.summary || '')}</p>
-                <h3 class="prog-section-label">Recently changed · last 7 days</h3>${recentHtml}
+                <h3 class="prog-section-label">${metaLine(['Recently changed', 'last 7 days'])}</h3>${recentHtml}
                 <h3 class="prog-section-label">Quarter grade graphs</h3><div class="prog-trend-grid">${trends}</div>
                 ${earlier ? `<h3 class="prog-section-label">Earlier moves</h3>${earlier}` : ''}
                 ${weak.length ? `<h3 class="prog-section-label">Weak spots</h3><article class="card prog-move-card">${weak.join('')}<p class="prog-miss">Aeries stores a category, its weight, and that category’s percent. It does not store a topic or a unit. A zero-weight category does not count.</p></article>` : ''}`;
@@ -3812,13 +3823,13 @@
                         if (r.missingCount > 0) trendBits.push(`<span class="help-miss-pill">${esc(r.missingCount)} missing</span>`);
                         const catLine = r.weakestCat
                             ? `<span class="ai-sub help-cat-line">Weakest category: <strong>${esc(r.weakestCat.name)}</strong></span>
-                               <span class="ai-sub help-cat-stats"><span class="nowrap">${esc(r.weakestCat.percent)}% avg</span> · <span class="nowrap">${esc(r.weakestCat.weight)}% of grade</span></span>`
+                               <span class="ai-sub help-cat-stats">${metaLine([`${r.weakestCat.percent}% avg`, `${r.weakestCat.weight}% of grade`])}</span>`
                             : '';
                         return `<li>
                             <button type="button" class="attn-item help-class-row" data-glance="${esc(r.card.id)}">
                                 <span class="mini-letter ${tone}">${esc(r.letter || '—')}</span>
                                 <span>
-                                    <span class="ai-title">${esc(r.course)}${r.pct != null ? ` · <span class="nowrap">${esc(Math.round(r.pct))}%</span>` : ''}</span>
+                                    <span class="ai-title">${r.pct != null ? metaLine([r.course, `${Math.round(r.pct)}%`]) : esc(r.course)}</span>
                                     ${trendBits.length ? `<span class="ai-sub-row">${trendBits.join('')}</span>` : ''}
                                     ${catLine}
                                 </span>
@@ -3839,7 +3850,7 @@
                             <span class="score-pill ${tone}">${esc(badgeText)}</span>
                             <span>
                                 <span class="ai-title">${esc(t.topic)}</span>
-                                <span class="ai-sub-row"><span class="ai-sub">${esc(t.course)}</span>${pills.join('')}</span>
+                                <span class="ai-sub-row">${metaLine([`<span class="ai-sub">${esc(t.course)}</span>`, ...pills], { raw: true })}</span>
                             </span>
                         </li>`;
                     }).join('')}</ul>`
@@ -3854,7 +3865,7 @@
                         <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
                             <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow || 'DUE')}</span><span class="dt-day">${esc(tile.day || '—')}</span></span>
                             <span>
-                                <span class="ai-due-front missing">${tile.label ? `Missing · was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing'}</span>
+                                <span class="ai-due-front missing">${tile.label ? metaLine(['Missing', `was due ${tile.label}`]) : 'Missing'}</span>
                                 <span class="ai-title">${esc(it.title)}</span>
                                 <span class="ai-sub-row">
                                     <span class="ai-sub">${esc(it.class_name)}</span>
@@ -3936,7 +3947,7 @@
                         <h2>School year</h2>
                         <span class="sec-meta">Day ${esc(facts.dayOfYear)} of year</span>
                     </div>
-                    <p class="prog-summary">${facts.quarter ? `${esc(facts.quarter)} · ${esc(daysLeftCopy(facts.quarterDaysLeft))} · ` : ''}Year · ${esc(daysLeftCopy(facts.yearDaysLeft))}</p>
+                    <p class="prog-summary">${metaLine(facts.quarter ? [facts.quarter, daysLeftCopy(facts.quarterDaysLeft), 'Year', daysLeftCopy(facts.yearDaysLeft)] : ['Year', daysLeftCopy(facts.yearDaysLeft)])}</p>
                     <div class="year-bar-track" role="img" aria-label="${esc(facts.progressPct)}% through the school year">
                         <div class="year-bar-fill" style="width:${esc(facts.progressPct)}%"></div>
                     </div>
@@ -3948,7 +3959,7 @@
             main.innerHTML = `
                 <div class="page-head">
                     <h1>Help &amp; Progress</h1>
-                    <p>${esc(student ? student.name : '')} · ${progRange}</p>
+                    <p>${metaLine([esc(student ? student.name : ''), progRange], { raw: true })}</p>
                     ${sinceYesterday}
                 </div>
                 ${helpOverviewHtml}
