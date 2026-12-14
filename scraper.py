@@ -613,6 +613,16 @@ def assignment_count(student_data):
     )
 
 
+def student_grades_missing(student, in_session):
+    classes = [
+        row for row in (student or {}).get("classes") or []
+        if isinstance(row, dict) and (row.get("course_name") or "").strip()
+    ]
+    if not classes:
+        return True
+    return bool(in_session) and assignment_count(student) == 0
+
+
 def portal_looks_incomplete(student_data, prior, in_session=True):
     """Return a reason string when a scrape looks like portal HTML drift, else None."""
     if not in_session or not prior:
@@ -694,6 +704,13 @@ def login():
             time.sleep(LOGIN_RETRY_DELAY_SEC)
 
 
+def _page_shows_student(html, student_sn):
+    hidden = BeautifulSoup(html or "", "html.parser").find(id="txtBackpackStudentID")
+    if hidden is None:
+        return False
+    return str(hidden.get("value") or "").strip() == str(student_sn)
+
+
 def switch_student(session, school_code, student_sn):
     url = f"{BASE_URL}/student/ChangeStudent.aspx"
     params = {"SC": school_code, "SN": student_sn}
@@ -703,6 +720,8 @@ def switch_student(session, school_code, student_sn):
         raise ScrapeError("student switch returned the login page")
     if resp.status_code != 200:
         raise ScrapeError(f"student switch failed (status {resp.status_code})")
+    if not _page_shows_student(resp.text, student_sn):
+        raise ScrapeError("student switch did not change the active student")
     return True
 
 
@@ -715,9 +734,12 @@ def fetch_class_summary(session):
         raise ScrapeError("class summary returned the login page")
     if resp.status_code != 200:
         raise ScrapeError(f"class summary failed (status {resp.status_code})")
-    if "json" not in resp.headers.get("content-type", ""):
-        return None
-    return resp.json()
+    if "json" not in resp.headers.get("content-type", "").lower():
+        raise ScrapeError("class summary was not JSON")
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise ScrapeError("class summary was not JSON") from exc
 
 
 def _parse_att_summary_area(html):
@@ -1443,10 +1465,12 @@ def _parse_totals_logged(soup, ordinal, count):
     return totals
 
 
-def fetch_all_assignments(session):
+def fetch_all_assignments(session, summary_listed_classes=False):
     """Fetch assignments for current-term classes via GradebookDetails postback."""
     entries = []
-    for page in iter_gradebook_class_pages(session):
+    for page in iter_gradebook_class_pages(
+        session, summary_listed_classes=summary_listed_classes
+    ):
         soup = page["soup"]
         entries.append(_assignment_group_entry(
             page["label"],
@@ -1473,15 +1497,18 @@ def _gradebook_postback_ok(resp):
     return resp.status_code == 200 and len(resp.text or "") > 500
 
 
-def iter_gradebook_class_pages(session):
+def iter_gradebook_class_pages(session, summary_listed_classes=False):
     """Yield one GradebookDetails page per current-term class.
 
     Each item: label, ordinal, count, soup, raw text, and is_async (an UpdatePanel delta).
     """
     resp = session.get(f"{BASE_URL}/student/GradebookDetails.aspx")
+    final_url = resp.url or ""
+    if "LoginParent" in final_url:
+        raise ScrapeError("GradebookDetails returned the login page")
     if resp.status_code != 200:
         print(f"  GradebookDetails status {resp.status_code}")
-        return
+        raise ScrapeError(f"GradebookDetails failed (status {resp.status_code})")
 
     soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -1495,6 +1522,8 @@ def iter_gradebook_class_pages(session):
     class_select = soup.find("select", {"id": re.compile("dlGN")})
     if not class_select:
         print("  GradebookDetails: no class dropdown (dlGN)")
+        if summary_listed_classes:
+            raise ScrapeError("GradebookDetails has no class dropdown")
         return
 
     chosen, meta = select_current_gradebook_options(class_select.find_all("option"))
@@ -2980,29 +3009,50 @@ def _latest_document(remote):
     return {}
 
 
-def load_previous_grades():
-    if OUTPUT_FILE.exists():
-        try:
-            loaded = json.loads(OUTPUT_FILE.read_text())
-        except (json.JSONDecodeError, OSError):
-            return {}, True
-        return (loaded if isinstance(loaded, dict) else {}), True
+def _read_grades_object(path):
+    try:
+        loaded = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+    if isinstance(loaded, dict):
+        return loaded
+    return None
+
+
+def _load_remote_previous_grades():
     if not family_data_configured():
+        if OUTPUT_FILE.exists():
+            return {}, False
         return {}, True
     try:
         token = family_unlock()
         remote = family_request("GET", "/v1/grades/latest", token)
     except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "error"
+        status = exc.response.status_code if exc.response is not None else None
+        if status == 404:
+            print("family-data: no stored grades")
+            return {}, True
         print(f"family-data: latest fetch skipped (status {status})")
         return {}, False
     except Exception as exc:
         print(f"family-data: latest fetch skipped ({type(exc).__name__})")
         return {}, False
     latest = _latest_document(remote)
-    if latest.get("students"):
+    students = latest.get("students") if isinstance(latest, dict) else None
+    if not isinstance(students, list):
+        print("family-data: latest response has no students list")
+        return {}, False
+    if students:
         print("family-data: loaded latest from Worker")
     return latest, True
+
+
+def load_previous_grades():
+    if OUTPUT_FILE.exists():
+        loaded = _read_grades_object(OUTPUT_FILE)
+        if isinstance(loaded, dict):
+            return loaded, True
+    return _load_remote_previous_grades()
 
 
 def load_grade_history():
@@ -5327,7 +5377,12 @@ def scrape_all():
 
             # Assignments per class
             print("  Fetching assignments...")
-            class_assignments = fetch_all_assignments(session)
+            listed_classes = any(
+                (row.get("course_name") or "").strip() for row in classes
+            )
+            class_assignments = fetch_all_assignments(
+                session, summary_listed_classes=listed_classes
+            )
             attach_gradebook_insights(classes, class_assignments)
             total_assignments = sum(len(ca["assignments"]) for ca in class_assignments)
             totals_n = sum(1 for ca in class_assignments if ca.get("totals"))
@@ -5419,7 +5474,9 @@ def scrape_all():
 
     data["summer_break"] = False
 
-    if not prior_known and (failed or not data["students"]):
+    in_session = school_session_window(calendar=cal) is not None
+    thin = any(student_grades_missing(student, in_session) for student in data["students"])
+    if not prior_known and (failed or not data["students"] or thin):
         raise ScrapeError("family-data latest unavailable; refusing to replace stored grades")
 
     persist_grades(data, history)

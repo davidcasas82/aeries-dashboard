@@ -532,8 +532,9 @@ class GradebookPostbackTests(unittest.TestCase):
         session.get.return_value = _Response(
             503, "", f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
         )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaises(scraper.ScrapeError) as caught:
+                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
         self.assertIn("503", str(caught.exception))
 
     def test_login_gradebook_raises(self):
@@ -541,8 +542,9 @@ class GradebookPostbackTests(unittest.TestCase):
         session.get.return_value = _Response(
             200, "<html></html>", f"{scraper.BASE_URL}/student/LoginParent.aspx"
         )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaises(scraper.ScrapeError) as caught:
+                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
         self.assertIn("login", str(caught.exception).lower())
 
     def test_missing_dropdown_raises_when_the_summary_listed_classes(self):
@@ -550,8 +552,9 @@ class GradebookPostbackTests(unittest.TestCase):
         session.get.return_value = _Response(
             200, NO_DROPDOWN_HTML, f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
         )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaises(scraper.ScrapeError) as caught:
+                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
         self.assertIn("dropdown", str(caught.exception))
 
     def test_missing_dropdown_is_empty_when_the_summary_listed_nothing(self):
@@ -559,7 +562,8 @@ class GradebookPostbackTests(unittest.TestCase):
         session.get.return_value = _Response(
             200, NO_DROPDOWN_HTML, f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
         )
-        pages = list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=False))
+        with redirect_stdout(io.StringIO()):
+            pages = list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=False))
         self.assertEqual(pages, [])
 
 
