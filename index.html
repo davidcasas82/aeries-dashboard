@@ -417,6 +417,24 @@
                 .replace(/'/g, '&#39;');
         }
 
+        const fineDesktopMql = typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(pointer: fine) and (min-width: 900px)')
+            : null;
+        if (fineDesktopMql && fineDesktopMql.addEventListener) {
+            fineDesktopMql.addEventListener('change', () => {
+                if (typeof currentTab !== 'undefined' && currentTab === 'home' && typeof renderActiveTab === 'function' && latestData) {
+                    renderActiveTab();
+                }
+            });
+        }
+
+        function formatCourseTitle(name) {
+            const safe = esc(name);
+            return (fineDesktopMql && fineDesktopMql.matches)
+                ? safe.replace(/(&amp;|\/)(?=\S)/g, '$1<wbr>')
+                : safe;
+        }
+
         function pacificToday() {
             const parts = new Date().toLocaleDateString('en-US', {
                 timeZone: 'America/Los_Angeles',
@@ -3214,7 +3232,7 @@
                         <span class="letter">${esc(card.mark || '—')}</span>
                     </span>
                     <span class="cc-body">
-                        <h3>${esc(card.course)}</h3>
+                        <h3>${formatCourseTitle(card.course)}</h3>
                         <span class="trend ${dir}">${trendSvg(dir)}${esc(trendLabel)}</span>
                     </span>
                     <span class="cc-pct">${pctDisplay}</span>
