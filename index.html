@@ -104,19 +104,19 @@
         <div class="settings-drawer card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
             <div class="settings-header">
                 <h2 id="settingsTitle">Settings</h2>
-                <button class="settings-close" id="settingsClose" type="button" aria-label="Close settings">×</button>
+                <button class="settings-close" id="settingsClose" type="button" aria-label="Close">×</button>
             </div>
             <div class="settings-section">
                 <h3>PIN &amp; lock</h3>
                 <p class="settings-hint" id="settingsPinStatus">Unlocked with your family PIN.</p>
-                <div class="help-actions">
+                <div class="settings-actions">
                     <button type="button" class="btn btn-secondary" id="settingsRefreshBtn">Refresh now</button>
                     <button type="button" class="btn btn-primary" id="settingsLockBtn">Lock dashboard</button>
                 </div>
             </div>
-            <div class="settings-section">
+            <div class="settings-section touch-hide">
                 <h3>Shortcuts</h3>
-                <p class="settings-hint"><kbd>1</kbd> / <kbd>2</kbd> switch student · <kbd>Esc</kbd> close drawer</p>
+                <p class="settings-hint"><kbd>1</kbd> / <kbd>2</kbd> switch student · <kbd>Esc</kbd> close</p>
                 <p class="settings-hint">Type and layout scale up automatically on larger screens for desk and car use.</p>
             </div>
         </div>
@@ -1125,14 +1125,14 @@
             const lastLine = last
                 ? `Tustin USD’s last day was ${last}. `
                 : '';
-            const resumeLine = resume
-                ? `Grades resume after first day — ${resume}`
+            const resumeHtml = resume
+                ? `Grades resume after first day — <span class="nowrap">${esc(resume)}</span>`
                 : 'Grades resume on the first instructional day.';
             return `
                 <section class="card empty-term-card" aria-label="School year ended">
                     <h3>School year ended</h3>
                     <p>${esc(lastLine)}The parent portal isn’t listing current classes or missing work while school is out.</p>
-                    <div class="resume">${esc(resumeLine)}</div>
+                    <div class="resume">${resumeHtml}</div>
                 </section>`;
         }
 
@@ -1444,10 +1444,18 @@
             return '';
         }
 
-        function glanceWorkScore(item) {
+        // Precedence: missing > graded > awaiting > upcoming
+        function glanceWorkBadge(item, bucket) {
+            if (glanceWorkMissing(item)) return { text: 'Missing', tone: 'missing' };
             const shown = assignmentScoreDisplay(item);
-            if (shown && shown.text && shown.text !== '—') return shown.text;
-            return 'awaiting';
+            if (shown && shown.text && shown.text !== '—') return { text: shown.text, tone: 'graded' };
+            const b = bucket || glanceWorkBucket(item);
+            if (b === 'past_due' || glanceSubmitted(item)) return { text: 'Awaiting', tone: 'awaiting' };
+            return { text: 'Upcoming', tone: 'upcoming' };
+        }
+
+        function glanceWorkScore(item, bucket) {
+            return glanceWorkBadge(item, bucket).text;
         }
 
         function glanceWorkMissing(item) {
@@ -1530,18 +1538,21 @@
             const name = glanceWorkName(item);
             if (!name) return null;
             const bucket = glanceWorkBucket(item);
+            const badge = glanceWorkBadge(item, bucket);
             const when = glanceWorkWhen(item);
             const tag = glanceWorkTag(item, insight);
+            const rawStatus = glanceWorkStatus(item, bucket);
             return {
                 name,
                 description: glanceWorkDescription(item),
-                score: glanceWorkScore(item),
-                score_class: glanceScoreGradeClass(item),
-                missing: bucket === 'missing',
+                score: badge.text,
+                badge_tone: badge.tone,
+                score_class: badge.tone === 'graded' ? glanceScoreGradeClass(item) : '',
+                missing: badge.tone === 'missing',
                 turned_in: glanceSubmitted(item),
                 done: bucket === 'turned_in',
                 bucket,
-                status: glanceWorkStatus(item, bucket),
+                status: (badge.tone === 'missing' && rawStatus === 'Missing') ? '' : rawStatus,
                 when,
                 late: /late/.test(when),
                 category: String(item.category || '').trim(),
@@ -1685,13 +1696,15 @@
         }
 
         function renderGlanceWorkRow(row) {
-            const score = row.score || 'awaiting';
-            const awaiting = String(score).toLowerCase() === 'awaiting';
+            const score = row.score || 'Upcoming';
+            const tone = row.badge_tone || (String(score).toLowerCase() === 'awaiting' ? 'awaiting' : (row.missing ? 'missing' : 'graded'));
             const desc = (row.description || '').trim();
             const when = (row.when || '').trim();
             const status = row.status || '';
             const late = !!(row.late || /late/.test(when));
-            const scoreClass = (!awaiting && row.score_class) ? ` ${esc(row.score_class)}` : '';
+            const toneClass = tone === 'graded'
+                ? (row.score_class ? ` ${esc(row.score_class)}` : '')
+                : ` ${esc(tone)}`;
             const prose = desc ? `<div class="glance-work-prose">
                 <p class="glance-work-desc">${esc(desc)}</p>
                 <button type="button" class="glance-work-caret" aria-expanded="false" aria-label="Show full teacher note">▾</button>
@@ -1704,7 +1717,7 @@
             const tags = tag ? `<p class="glance-work-tags">${tag}${top}</p>` : '';
             return `<article class="glance-detail glance-work">
                 <span class="glance-work-name">${esc(row.name)}</span>
-                <span class="glance-work-score${awaiting ? ' awaiting' : ''}${scoreClass}">${esc(score)}</span>
+                <span class="glance-work-score${toneClass}">${esc(score)}</span>
                 ${when ? `<p class="glance-work-when${late ? ' late' : ''}">${esc(when)}</p>` : ''}
                 ${prose}
                 ${status ? `<p class="glance-work-status${row.missing ? ' missing' : ''}">${esc(status)}</p>` : ''}
@@ -2346,8 +2359,8 @@
             const kicker = (item.drawer && item.drawer.kicker) || 'Verified detail';
             if (item.drawer && item.drawer.counts) {
                 kickerEl.innerHTML = (kicker || '').split(' · ').map(bit => {
-                    return `<span class="${glanceCountAlert(bit) ? 'miss' : ''}">${esc(bit)}</span>`;
-                }).join(' · ');
+                    return `<span class="nowrap${glanceCountAlert(bit) ? ' miss' : ''}">${esc(bit)}</span>`;
+                }).join('<span aria-hidden="true">·</span>');
             } else {
                 kickerEl.textContent = kicker;
             }
@@ -2599,9 +2612,9 @@
                 const sess = currentData.school_session || {};
                 const facts = yearProgressFactsFromSession(sess);
                 if (facts && facts.quarter != null && facts.quarterDaysLeft != null) {
-                    parts.push(`${facts.quarter} · ${daysLeftCopy(facts.quarterDaysLeft)}`);
+                    parts.push(esc(`${facts.quarter} · ${facts.quarterDaysLeft}d left`));
                 } else if (sess.term_label) {
-                    parts.push(sess.term_label);
+                    parts.push(esc(sess.term_label));
                 }
             }
             let stale = false;
@@ -2619,7 +2632,8 @@
                     const when = isToday
                         ? `${timeStr} PT`
                         : `${updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' })} ${timeStr} PT`;
-                    parts.push(veryStale ? `Not updated since ${when}` : `Aeries updated ${when}`);
+                    const whenHtml = `<span class="nowrap">${esc(when)}</span>`;
+                    parts.push(veryStale ? `Not updated since ${whenHtml}` : `Updated ${whenHtml}`);
                 }
             }
             if (lineEl) {
@@ -2628,9 +2642,7 @@
             if (dot) {
                 dot.className = `dot${veryStale ? ' err' : (stale || summer ? ' warn' : '')}`;
             }
-            textElNode.innerHTML = parts.length
-                ? parts.map(p => esc(p).replace(/(\d{1,2}:\d{2}\s*[AP]M\s*PT)/g, '<span class="nowrap">$1</span>')).join(' · ')
-                : 'Grades ready';
+            textElNode.innerHTML = parts.length ? parts.join(' · ') : 'Grades ready';
         }
 
         function sortItemsByDue(list) {
@@ -3192,8 +3204,8 @@
 
         function renderHelpTab(student) {
             const progRange = progressDoc && progressDoc.as_of
-                ? `Through <span class="nowrap">${esc(formatHumanDay(progressDoc.as_of))}</span> · daily snapshots`
-                : 'Daily snapshots';
+                ? `Through <span class="nowrap">${esc(formatHumanDay(progressDoc.as_of))}</span>`
+                : 'Quarter history';
             const progBody = progressDoc && Array.isArray(progressDoc.students) && progressDoc.students.length
                 ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
                 : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';

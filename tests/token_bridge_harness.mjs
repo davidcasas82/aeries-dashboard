@@ -487,7 +487,7 @@ async function main() {
   }, "direct unlock");
   await evaluate(cdp.send, direct.sessionId, `(() => {
     document.getElementById('settingsBtn').click();
-    document.getElementById('lockBtn').click();
+    document.getElementById('settingsLockBtn').click();
   })()`);
   await waitFor(
     () => evaluate(cdp.send, direct.sessionId, `(() => {
@@ -554,7 +554,7 @@ async function main() {
 
   await evalChild(parent.sessionId, `${dashOrigin}/`, `(() => {
     document.getElementById('settingsBtn').click();
-    document.getElementById('lockBtn').click();
+    document.getElementById('settingsLockBtn').click();
   })()`);
   await waitFor(async () => {
     const log = await evaluate(cdp.send, parent.sessionId, `window.__log`);

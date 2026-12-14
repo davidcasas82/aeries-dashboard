@@ -13,7 +13,12 @@ const SYNTHETIC_LATEST = {
     term_label: 'Q2 · 18 days left',
     first_day: '2026-08-18',
     last_day: '2027-06-04',
-    quarter_ends: ['2026-10-16', '2026-12-18', '2027-03-19', '2027-06-04'],
+    quarters: {
+      q1_end: '2026-10-16',
+      q2_end: '2026-12-18',
+      q3_end: '2027-03-19',
+      q4_end: '2027-06-04',
+    },
   },
   students: [
     {
@@ -336,8 +341,9 @@ for (const vp of VIEWPORTS) {
       expect(metrics.tabs.width).toBeGreaterThanOrEqual(vp.width - 2);
     }
 
-    // Verify Home features: compact school-year progress bar, since_yesterday, 7-day arrows, was/now line with real →, Grade notes with badges
+    // Verify Home features: compact school-year progress bar with quarter, since_yesterday, 7-day arrows, was/now line with real →, Grade notes with badges
     await expect(page.locator('.year-progress-compact')).toBeVisible();
+    await expect(page.locator('.year-progress-compact')).toContainText(/Q\d\s*·/);
     await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
     await expect(page.locator('.class-card .trend').first()).toBeVisible();
     await expect(page.locator('.cc-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
@@ -353,6 +359,17 @@ for (const vp of VIEWPORTS) {
 
     if (!vp.desktop) {
       await assertMinFontSize(page, 16);
+      // Verify nothing in the first phone Home screen's Needs attention card sits under #tabNav
+      const overlap = await page.evaluate(() => {
+        const navTop = document.getElementById('tabNav').getBoundingClientRect().top;
+        const btn = document.querySelector('.attn .btn-primary');
+        const btnBottom = btn ? btn.getBoundingClientRect().bottom : 0;
+        const items = [...document.querySelectorAll('.attn .attn-item')];
+        const cutItem = items.find((el) => el.getBoundingClientRect().bottom > navTop + 1);
+        return { navTop, btnBottom, hasCutItem: !!cutItem };
+      });
+      expect(overlap.hasCutItem, 'An item in Needs attention is cut off by #tabNav').toBe(false);
+      expect(overlap.btnBottom, "'See everything upcoming' should sit above #tabNav").toBeLessThanOrEqual(overlap.navTop + 1);
     }
 
     if (process.env.CAPTURE_ARTIFACTS === '1') {
@@ -454,7 +471,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   // Amber stale (>20h, <=44h)
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
-  await expect(page.locator('#statusText')).toContainText('Aeries updated');
+  await expect(page.locator('#statusText')).toContainText('Updated');
 
   // Red very-stale (>44h)
   const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
