@@ -35,7 +35,7 @@
                     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
                 </button>
             </div>
-            <p class="status" id="statusLine"><span class="dot" id="statusDot"></span><span id="statusText">Loading grades…</span></p>
+            <p class="status" id="statusLine" role="status" aria-live="polite" data-freshness="loading"><span class="dot" id="statusDot"></span><span id="statusText">Loading grades…</span></p>
         </header>
 
         <div class="scroll" id="scrollArea">
@@ -2533,46 +2533,126 @@
             return row && row.was_now && row.was_now.text ? row.was_now : null;
         }
 
+        function formatShortMonthDay(iso) {
+            if (!iso) return '';
+            const d = new Date(`${iso}T12:00:00`);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+
+        function freshnessStatusView(data, now = new Date()) {
+            if (!data || typeof data !== 'object') {
+                return {
+                    state: 'loading',
+                    lineClass: 'status',
+                    dotClass: 'dot',
+                    html: 'Loading grades…',
+                    text: 'Loading grades…',
+                };
+            }
+            const sess = data.school_session || {};
+            const summer = Boolean(data.summer_break);
+            const noSchool = !summer && sess.active === false;
+            const paused = summer || noSchool;
+
+            let updated = null;
+            let isToday = false;
+            let dateStr = '';
+            let timeStr = '';
+            let ageH = null;
+            if (data.last_updated) {
+                const parsed = new Date(data.last_updated);
+                if (!Number.isNaN(parsed.getTime())) {
+                    updated = parsed;
+                    const opts = { timeZone: 'America/Los_Angeles' };
+                    isToday = updated.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
+                    dateStr = updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' });
+                    timeStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
+                    ageH = (now.getTime() - updated.getTime()) / 3600000;
+                }
+            }
+
+            if (paused) {
+                const label = summer ? 'Summer break' : 'No school';
+                const resumeStr = formatShortMonthDay(sess.next_first_day);
+                const htmlParts = [label];
+                const textParts = [label];
+                if (resumeStr) {
+                    htmlParts.push(`resumes <span class="nowrap">${esc(resumeStr)}</span>`);
+                    textParts.push(`resumes ${resumeStr}`);
+                } else {
+                    htmlParts.push('grades paused');
+                    textParts.push('grades paused');
+                }
+                if (dateStr) {
+                    htmlParts.push(`updated <span class="nowrap">${esc(dateStr)}</span>`);
+                    textParts.push(`updated ${dateStr}`);
+                }
+                return {
+                    state: summer ? 'summer' : 'no-school',
+                    lineClass: 'status paused',
+                    dotClass: 'dot paused',
+                    html: htmlParts.join(' · '),
+                    text: textParts.join(' · '),
+                };
+            }
+
+            if (!updated) {
+                return {
+                    state: 'unknown',
+                    lineClass: 'status',
+                    dotClass: 'dot paused',
+                    html: 'Aeries update time unavailable',
+                    text: 'Aeries update time unavailable',
+                };
+            }
+
+            const stale = ageH > 20;
+            const veryStale = ageH > 44;
+            if (veryStale) {
+                const when = `${dateStr}, ${timeStr} PT`;
+                return {
+                    state: 'very-stale',
+                    lineClass: 'status very-stale',
+                    dotClass: 'dot err',
+                    html: `Not updated since <span class="nowrap">${esc(when)}</span> · overnight check missed`,
+                    text: `Not updated since ${when} · overnight check missed`,
+                };
+            }
+            if (stale) {
+                const when = `${dateStr}, ${timeStr} PT`;
+                return {
+                    state: 'stale',
+                    lineClass: 'status stale',
+                    dotClass: 'dot warn',
+                    html: `Overnight check missed · Aeries updated <span class="nowrap">${esc(when)}</span>`,
+                    text: `Overnight check missed · Aeries updated ${when}`,
+                };
+            }
+            const when = isToday ? `today, ${timeStr} PT` : `${dateStr}, ${timeStr} PT`;
+            return {
+                state: 'fresh',
+                lineClass: 'status fresh',
+                dotClass: 'dot',
+                html: `Aeries updated <span class="nowrap">${esc(when)}</span>`,
+                text: `Aeries updated ${when}`,
+            };
+        }
+
         function renderStatusLine() {
             const lineEl = document.getElementById('statusLine');
             const textElNode = document.getElementById('statusText');
             const dot = document.getElementById('statusDot');
             if (!textElNode || !currentData) return;
-            const summer = !!currentData.summer_break;
-            let stale = false;
-            let veryStale = false;
-            let html = 'Grades ready';
-            if (currentData.last_updated) {
-                const updated = new Date(currentData.last_updated);
-                if (!Number.isNaN(updated.getTime())) {
-                    const opts = { timeZone: 'America/Los_Angeles' };
-                    const now = new Date();
-                    const isToday = updated.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
-                    const dateStr = updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' });
-                    const timeStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
-                    const hourStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric' });
-                    const ageH = (now - updated) / 3600000;
-                    stale = !summer && ageH > 20;
-                    veryStale = !summer && ageH > 44;
-                    if (summer) {
-                        html = `Summer break · updated <span class="nowrap">${esc(dateStr)}</span>`;
-                    } else if (veryStale) {
-                        html = `Not updated since <span class="nowrap">${esc(`${dateStr}, ${timeStr} PT`)}</span>`;
-                    } else {
-                        const when = isToday ? `${timeStr} PT` : `${dateStr} ${timeStr} PT`;
-                        html = `Aeries updated <span class="nowrap">${esc(when)}</span>`;
-                    }
-                }
-            } else if (summer) {
-                html = 'Summer break';
-            }
+            const view = freshnessStatusView(currentData, new Date());
             if (lineEl) {
-                lineEl.className = `status${veryStale ? ' very-stale' : (stale ? ' stale' : '')}`;
+                lineEl.className = view.lineClass;
+                lineEl.dataset.freshness = view.state;
             }
             if (dot) {
-                dot.className = `dot${veryStale ? ' err' : (stale || summer ? ' warn' : '')}`;
+                dot.className = view.dotClass;
             }
-            textElNode.innerHTML = html;
+            textElNode.innerHTML = view.html;
         }
 
         function sortItemsByDue(list) {
@@ -3258,7 +3338,7 @@
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub-row">
                                 <span class="ai-sub">${esc(it.class_name)}</span>
-                                ${weightHtml}
+                                ${weightHtml ? `<span class="meta-sep" aria-hidden="true">·</span>${weightHtml}` : ''}
                             </span>
                             ${tagsHtml}
                         </span>
@@ -3363,6 +3443,7 @@
                             <span class="ai-title">${esc(it.title)}</span>
                             <span class="ai-sub-row">
                                 <span class="ai-sub">${esc(it.class_name)}</span>
+                                ${(outcomeText || impactHtml || weightText || lateHtml) ? '<span class="meta-sep" aria-hidden="true">·</span>' : ''}
                                 ${outcomeText ? `<span class="done-outcome ${tone}">${esc(outcomeText)}</span>` : ''}
                                 ${impactHtml}
                                 ${weightText ? `<span class="weight-pill">${esc(weightText)}</span>` : ''}
@@ -3701,14 +3782,15 @@
                     ? `<ul class="help-topic-list" id="helpWeakTopicsList">${weakestTopics.map(t => {
                         const tone = gradeTone('', t.avgPct);
                         const badgeText = t.avgPct != null ? `${t.avgPct}% avg` : `${t.missing} missing`;
-                        const metaParts = [`<span class="ai-sub">${esc(t.course)}</span>`];
-                        if (t.missing) metaParts.push(`<span class="help-miss-pill"><span class="nowrap">${esc(t.missing)} missing</span></span>`);
-                        if (t.low) metaParts.push(`<span class="weight-pill"><span class="nowrap">${esc(t.low)} low&#8209;scored</span></span>`);
+                        const pills = [];
+                        if (t.missing) pills.push(`<span class="help-miss-pill"><span class="nowrap">${esc(t.missing)} missing</span></span>`);
+                        if (t.low) pills.push(`<span class="weight-pill"><span class="nowrap">${esc(t.low)} low&#8209;scored</span></span>`);
+                        const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                         return `<li class="help-topic-row">
                             <span class="score-pill ${tone}">${esc(badgeText)}</span>
                             <span>
                                 <span class="ai-title">${esc(t.topic)}</span>
-                                <span class="ai-sub-row">${metaParts.join('')}</span>
+                                <span class="ai-sub-row"><span class="ai-sub">${esc(t.course)}</span>${sep}${pills.join('')}</span>
                             </span>
                         </li>`;
                     }).join('')}</ul>`
@@ -3716,6 +3798,10 @@
 
                 const missingRowsHtml = missingWork.map(it => {
                     const tile = formatTileDate(it.due_date || it.due_iso);
+                    const pills = [];
+                    if (it.points_possible) pills.push(`<span class="weight-pill">${esc(it.points_possible)} pts</span>`);
+                    if (it.topic) pills.push(`<span class="work-tag done-topic">${esc(it.topic)}</span>`);
+                    const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                     return `<li>
                         <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
                             <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow || 'DUE')}</span><span class="dt-day">${esc(tile.day || '—')}</span></span>
@@ -3724,8 +3810,7 @@
                                 <span class="ai-title">${esc(it.title)}</span>
                                 <span class="ai-sub-row">
                                     <span class="ai-sub">${esc(it.class_name)}</span>
-                                    ${it.points_possible ? `<span class="weight-pill">${esc(it.points_possible)} pts</span>` : ''}
-                                    ${it.topic ? `<span class="work-tag done-topic">${esc(it.topic)}</span>` : ''}
+                                    ${sep}${pills.join('')}
                                 </span>
                             </span>
                             ${chevronSvg()}
@@ -3740,6 +3825,11 @@
                         : `${Math.round(pct)}%`;
                     const outcomeText = doneOutcomeLabel(pct);
                     const impact = findAssignmentGradeImpact(student, it);
+                    const pills = [];
+                    if (outcomeText) pills.push(`<span class="done-outcome ${tone}">${esc(outcomeText)}</span>`);
+                    if (impact) pills.push(`<span class="done-impact ${esc(impact.direction || '')}">${impact.direction === 'up' ? '↑' : '↓'} ${esc(impact.points)}</span>`);
+                    if (it.topic) pills.push(`<span class="work-tag done-topic">${esc(it.topic)}</span>`);
+                    const sep = pills.length ? '<span class="meta-sep" aria-hidden="true">·</span>' : '';
                     return `<li>
                         <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
                             <span class="score-pill ${tone}">${esc(scoreText)}</span>
@@ -3747,9 +3837,7 @@
                                 <span class="ai-title">${esc(it.title)}</span>
                                 <span class="ai-sub-row">
                                     <span class="ai-sub">${esc(it.class_name)}</span>
-                                    ${outcomeText ? `<span class="done-outcome ${tone}">${esc(outcomeText)}</span>` : ''}
-                                    ${impact ? `<span class="done-impact ${esc(impact.direction || '')}">${impact.direction === 'up' ? '↑' : '↓'} ${esc(impact.points)}</span>` : ''}
-                                    ${it.topic ? `<span class="work-tag done-topic">${esc(it.topic)}</span>` : ''}
+                                    ${sep}${pills.join('')}
                                 </span>
                             </span>
                             ${chevronSvg()}
@@ -4066,6 +4154,12 @@
                 if (e.key === '1' && currentData && currentData.students && currentData.students.length >= 1) switchStudent(0);
                 if (e.key === '2' && currentData && currentData.students && currentData.students.length >= 2) switchStudent(1);
             });
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && currentData) renderStatusLine();
+            });
+            setInterval(() => {
+                if (!document.hidden && currentData) renderStatusLine();
+            }, 60 * 1000);
         }
 
         function paint(data, opts) {

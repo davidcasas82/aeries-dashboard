@@ -483,6 +483,21 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#helpWeakTopicsList')).toContainText('La Comida');
     await expect(page.locator('#helpWeakTopicsList')).toContainText('Unit 3: Energy');
     await expect(page.locator('#helpWeakTopicsList')).toContainText('Linear Systems');
+    // Separator between class name and pill in Weakest topics and work rows
+    await expect(page.locator('#helpWeakTopicsList .meta-sep').first()).toHaveText('·');
+    await expect(page.locator('#helpWorkList .meta-sep').first()).toHaveText('·');
+    // At 390px phone, 'Missing & low-scored' heading stays on one line beside the count chip
+    if (vp.name === 'phone-390x844') {
+      const headingLayout = await page.evaluate(() => {
+        const h2 = document.querySelector('#helpNeedsSection .help-work-head h2');
+        const chip = document.getElementById('helpWorkCount');
+        const hr = h2.getBoundingClientRect();
+        const cr = chip.getBoundingClientRect();
+        return { h2Height: hr.height, sameRow: Math.abs(hr.top - cr.top) < 12 };
+      });
+      expect(headingLayout.h2Height).toBeLessThan(36);
+      expect(headingLayout.sameRow).toBe(true);
+    }
     // Existing Progress features intact
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-trend .prog-axis').first()).toBeVisible();
@@ -554,10 +569,18 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.locator('#pinInput').fill(FIXTURE_PIN);
   await page.locator('#unlockBtn').click();
 
-  // Amber stale (>20h, <=44h)
+  // Amber stale (>20h, <=44h) — visible on every tab via the single header #statusLine
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
+  await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
+  await expect(page.locator('#statusText')).toContainText('Overnight check missed');
   await expect(page.locator('#statusText')).toContainText('Aeries updated');
+  await expect(page.locator('#statusText')).toContainText(/\d{1,2}:\d{2}\s*[AP]M\s*PT/);
+  for (const tab of ['upcoming', 'done', 'help', 'home']) {
+    await page.locator(`#tabNav [data-tab="${tab}"]`).click();
+    await expect(page.locator('#statusLine')).toBeVisible();
+    await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
+  }
 
   // Red very-stale (>44h)
   const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
@@ -608,11 +631,80 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await expect(page.getByRole('heading', { name: 'School year ended' })).toBeVisible();
   await expect(page.getByText(/Grades resume after first day/)).toBeVisible();
   await expect(page.locator('.attn')).toHaveCount(0);
+  await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
+  await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'summer');
+  await expect(page.locator('#statusText')).toContainText('Summer break');
+  await expect(page.locator('#statusText')).toContainText('resumes Aug 18');
   await expect(page.locator('#statusText')).not.toContainText('Summer break · Summer');
   await assertMinFontSize(page, 17);
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-summer-phone-390x844.png'), fullPage: false });
+  }
+
+  // No-school break (school_session.active === false, summer_break === false) shows honest paused state
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          last_updated: veryStaleDate,
+          summer_break: false,
+          school_session: { active: false, reason: 'Winter recess', next_first_day: '2027-01-05' },
+        },
+      }),
+    })
+  );
+  await page.reload();
+  await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
+  await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'no-school');
+  await expect(page.locator('#statusText')).toContainText('No school');
+  await expect(page.locator('#statusText')).toContainText('resumes Jan 5');
+  await expect(page.locator('#statusLine')).not.toHaveClass(/stale/);
+});
+
+test('320px narrow phone fits Home, Upcoming, Done, and Help with zero overflow or chip clipping', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mountSyntheticRoutes(page);
+  await page.goto('/');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+
+  for (const tab of ['home', 'upcoming', 'done', 'help']) {
+    await page.locator(`#tabNav [data-tab="${tab}"]`).click();
+    await expect(page.locator('#statusLine')).toBeVisible();
+    const overflow = await page.evaluate(() => {
+      const sa = document.getElementById('scrollArea');
+      return {
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        scrollOverflow: sa ? sa.scrollWidth - sa.clientWidth : 0,
+      };
+    });
+    expect(overflow.docOverflow, `doc horizontal overflow on ${tab} at 320px`).toBeLessThanOrEqual(1);
+    expect(overflow.scrollOverflow, `scrollArea horizontal overflow on ${tab} at 320px`).toBeLessThanOrEqual(1);
+    await assertMinFontSize(page, 17);
+    const clippedChips = await page.evaluate(() => {
+      const bad = [];
+      for (const el of document.querySelectorAll('.chip')) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (el.scrollWidth > el.clientWidth + 1 || r.right > window.innerWidth + 1) {
+          bad.push(el.textContent.trim());
+        }
+      }
+      return bad;
+    });
+    expect(clippedChips).toEqual([]);
+  }
+
+  if (process.env.CAPTURE_ARTIFACTS === '1') {
+    fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+    await page.locator('#tabNav [data-tab="home"]').click();
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice7-home-320x568.png'), fullPage: false });
+    await page.locator('#tabNav [data-tab="help"]').click();
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice7-help-320x568.png'), fullPage: false });
   }
 });
 
