@@ -834,6 +834,7 @@ def attach_classroom(student_data, export, today, assignments_for_class, overrid
 
     courses_out = []
     unmatched = []
+    unmatched_slots = []
     matched_items = 0
     for raw in courses_raw:
         cid = str(raw.get("id") or "")
@@ -877,6 +878,7 @@ def attach_classroom(student_data, export, today, assignments_for_class, overrid
                 matched_items += 1
         else:
             unmatched.append(course["name"])
+            unmatched_slots.append(f"class {len(courses_out) + 1}/{len(courses_raw)}")
         courses_out.append(course)
 
     block = {
@@ -904,8 +906,8 @@ def attach_classroom(student_data, export, today, assignments_for_class, overrid
         f"{matched_items} items matched to gradebook rows"
         + (f", script v{block['script_version']}" if block["script_version"] else "")
     )
-    if unmatched:
-        print(f"  Classroom: unmapped courses: {', '.join(unmatched)}")
+    if unmatched_slots:
+        print(f"  Classroom: unmapped courses: {', '.join(unmatched_slots)}")
     total, with_text, unreadable = _drive_text_stats(courses_out)
     print(f"  Classroom: {total} Drive files on items, {with_text} with text, {unreadable} flagged unreadable")
     if block.get("doc_text"):

@@ -123,7 +123,8 @@ class MissingListTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as out:
             scraper.apply_missing_flags(session, classes, groups)
         text = out.getvalue()
-        self.assertIn("::warning::missing assignments for Physics: flagged 2 of 4", text)
+        self.assertIn("::warning::missing assignments for class 1/1: flagged 2 of 4", text)
+        self.assertNotIn("Physics", text)
         for title in titles:
             self.assertNotIn(title, text)
         self.assertEqual(
@@ -139,7 +140,7 @@ class MissingListTests(unittest.TestCase):
         session.get.return_value = _Response(200, _table(listed), "https://example.test/list")
         with redirect_stdout(io.StringIO()) as out:
             scraper.apply_missing_flags(session, classes, groups)
-        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 4", out.getvalue())
+        self.assertIn("::warning::missing assignments for class 1/1: flagged 0 of 4", out.getvalue())
         self.assertTrue(all(row["aeries_missing"] is False for row in assignments))
         picked = scraper.select_missing_assignments(assignments, classes[0], TODAY)
         self.assertEqual(picked, [])
@@ -190,7 +191,8 @@ class MissingListTests(unittest.TestCase):
             scraper.apply_missing_flags(session, classes, groups)
         session.get.assert_not_called()
         self.assertFalse(assignments[0]["aeries_missing"])
-        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 1", out.getvalue())
+        self.assertIn("::warning::missing assignments for class 1/1: flagged 0 of 1", out.getvalue())
+        self.assertNotIn("Physics", out.getvalue())
 
     def test_a_link_on_another_host_warns_and_flags_nothing(self):
         assignments = _parse([_row(1, "Lab check 1", DUE)])
@@ -205,8 +207,52 @@ class MissingListTests(unittest.TestCase):
             scraper.apply_missing_flags(session, classes, groups)
         session.get.assert_not_called()
         self.assertFalse(assignments[0]["aeries_missing"])
-        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 1", out.getvalue())
+        self.assertIn("::warning::missing assignments for class 1/1: flagged 0 of 1", out.getvalue())
+        self.assertNotIn("Physics", out.getvalue())
         self.assertNotIn("evil.example", out.getvalue())
+
+    def test_log_lines_do_not_contain_fixture_titles(self):
+        class_titles = ["First Course", "Second Course"]
+        assignment_titles = ["Item Alpha", "Item Beta", "Item Gamma"]
+        assignments = _parse([
+            _row(1, assignment_titles[0], DUE),
+            _row(2, assignment_titles[1], DUE),
+        ])
+        classes = [
+            {
+                "period": 1,
+                "course_name": class_titles[0],
+                "missing_count": 1,
+                "missing_assignments": LINK.replace(">4<", ">1<"),
+            },
+            {
+                "period": 2,
+                "course_name": class_titles[1],
+                "missing_count": 0,
+                "missing_assignments": "",
+            },
+        ]
+        groups = [
+            {"class_name": class_titles[0], "period": 1, "assignments": assignments},
+            {"class_name": class_titles[1], "period": 2, "assignments": []},
+        ]
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table([_row(1, assignment_titles[2], DUE)]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups)
+        text = out.getvalue()
+        self.assertIn("::warning::missing assignments for class 1/2: flagged 0 of 1", text)
+        self.assertIn(
+            "::warning::missing assignments for class 1/2: "
+            "a list number did not match the assignment name",
+            text,
+        )
+        for title in class_titles + assignment_titles:
+            self.assertNotIn(title, text)
 
     def test_widget_count_without_a_list_does_not_flag_rows(self):
         assignments = _parse([_row(1, "Lab check 1", DUE)])
@@ -220,7 +266,7 @@ class MissingListTests(unittest.TestCase):
             scraper.apply_missing_flags(session, classes, groups)
         session.get.assert_not_called()
         self.assertFalse(assignments[0]["aeries_missing"])
-        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 4", out.getvalue())
+        self.assertIn("::warning::missing assignments for class 1/1: flagged 0 of 4", out.getvalue())
 
 
 class _Response:

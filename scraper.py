@@ -20,6 +20,7 @@ from score_match import assignment_score_identity, pair_score_entries
 from class_match import (  # noqa: F401
     _norm_course_name,
     assignments_for_class,
+    class_log_position,
     extract_period_from_label,
     match_class_groups,
 )
@@ -4459,8 +4460,8 @@ def _flag_listed_missing(assignments, listed):
     return matched, number_disagreed
 
 
-def _warn_missing_count(class_name, flagged, expected):
-    print(f"::warning::missing assignments for {class_name}: flagged {flagged} of {expected}")
+def _warn_missing_count(slot, flagged, expected):
+    print(f"::warning::missing assignments for {slot}: flagged {flagged} of {expected}")
 
 
 def _missing_list_url(href):
@@ -4495,7 +4496,7 @@ def apply_missing_flags(session, classes, groups):
             expected = 0
         if expected <= 0:
             continue
-        name = ((class_meta or {}).get("course_name") or "").strip() or "class"
+        name = class_log_position(class_meta, classes)
         matched_groups, _periods = match_class_groups(groups, class_meta, classes)
         assignments = []
         for group in matched_groups:
@@ -5965,18 +5966,20 @@ def probe_gradebook():
             continue
         options = class_select.find_all("option")
         print(f"  {len(options)} option(s)")
-        for opt in options:
+        for index, opt in enumerate(options, start=1):
             label = opt.get_text(" ", strip=True)
             parsed = parse_gradebook_option_label(label)
             sel = " SELECTED" if opt.has_attr("selected") else ""
             print(
-                f"    {opt.get('value')!r}{sel}: {label!r} "
-                f"term={parsed.get('term_key')!r} start={parsed.get('start_date')} "
-                f"name={parsed.get('name')!r}"
+                f"    class {index}/{len(options)}{sel}: "
+                f"term={parsed.get('term_key')!r} start={parsed.get('start_date')}"
             )
         chosen, meta = select_current_gradebook_options(options)
         print("  select meta", json.dumps(meta, default=str))
-        print("  chosen", [(value, extract_class_name(label)) for value, label in chosen])
+        print(
+            "  chosen",
+            [f"class {index}/{len(chosen)}" for index in range(1, len(chosen) + 1)],
+        )
 
 
 _PROBE_MAX_CONTAINERS = 80
@@ -6099,9 +6102,11 @@ def probe_gradebook_totals():
         seen = 0
         for page in iter_gradebook_class_pages(session):
             seen += 1
-            course = _probe_redact(extract_class_name(page["label"]), student)
             kind = "async UpdatePanel" if page["is_async"] else "full page"
-            print(f"\n  --- class {page['ordinal']}/{page['count']}: {course!r} ({kind}, {len(page['text'])} bytes) ---")
+            print(
+                f"\n  --- class {page['ordinal']}/{page['count']}: "
+                f"({kind}, {len(page['text'])} bytes) ---"
+            )
             if page["is_async"]:
                 segments = _async_delta_segments(page["text"])
                 panels = [(ident, content) for typ, ident, content in segments if typ == "updatePanel"]

@@ -135,6 +135,23 @@ def _has_gradebook_group(groups, class_meta):
 _MATCH_WARNED = set()
 
 
+def class_log_position(class_meta, classes):
+    """A public-log label. Actions logs are public, so they never include the class name."""
+    rows = list(classes or [])
+    total = len(rows)
+    if total == 0:
+        return "class"
+    for index, row in enumerate(rows, start=1):
+        if row is class_meta:
+            return f"class {index}/{total}"
+    period = _period_value((class_meta or {}).get("period"))
+    name = _norm_course_name((class_meta or {}).get("course_name"))
+    for index, row in enumerate(rows, start=1):
+        if _period_value(row.get("period")) == period and _norm_course_name(row.get("course_name")) == name:
+            return f"class {index}/{total}"
+    return f"class ?/{total}"
+
+
 def _warn_match_once(student_data, class_meta, kind, message):
     key = (
         str((student_data or {}).get("sn")),
@@ -152,7 +169,7 @@ def assignments_for_class(student_data, class_meta):
     """Every assignment in the GradebookDetails groups matching a ClassSummary row.
 
     The rule is match_class_groups. No silent zeros: at most one warning per class per run
-    (name and periods only, never scores). A same-name group in a different period gets
+    (position and periods only, never the class name or scores). A same-name group in a different period gets
     the period warning; otherwise a class that has a gradebook group but matched none gets
     the no-match warning. A matched group that is simply empty (early in a term) is quiet.
     """
@@ -164,15 +181,16 @@ def assignments_for_class(student_data, class_meta):
     name = ((class_meta or {}).get("course_name") or "").strip()
     if name:
         period = _period_value(class_meta.get("period"))
+        slot = class_log_position(class_meta, (student_data or {}).get("classes"))
         if other_periods:
             _warn_match_once(
                 student_data, class_meta, "other_period",
-                f"{name!r} is period {period} but its same-name gradebook group is period "
+                f"{slot} is period {period} but its same-name gradebook group is period "
                 f"{', '.join(str(p) for p in other_periods)}; not matched",
             )
         elif not matched and _has_gradebook_group(groups, class_meta):
             _warn_match_once(
                 student_data, class_meta, "zero",
-                f"{name!r} (period {period}) has a gradebook group but matched none",
+                f"{slot} (period {period}) has a gradebook group but matched none",
             )
     return assignments
