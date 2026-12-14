@@ -9,11 +9,17 @@ const ARTIFACT_DIR = '/opt/cursor/artifacts';
 const SYNTHETIC_LATEST = {
   last_updated: '2026-12-13T16:48:00-08:00',
   summer_break: false,
-  school_session: { term_label: 'Q2 · 18 days left' },
+  school_session: {
+    term_label: 'Q2 · 18 days left',
+    first_day: '2026-08-18',
+    last_day: '2027-06-04',
+    quarter_ends: ['2026-10-16', '2026-12-18', '2027-03-19', '2027-06-04'],
+  },
   students: [
     {
       sn: '1001',
       name: 'Student 1',
+      since_yesterday: 'Physics dropped 3.0 points after Quiz 3.',
       classes: [
         { period: 1, course_name: 'English 10', teacher: 'Teacher A', percent: '93', mark: 'A' },
         { period: 2, course_name: 'Biology', teacher: 'Teacher B', percent: '91', mark: 'A-' },
@@ -330,11 +336,20 @@ for (const vp of VIEWPORTS) {
       expect(metrics.tabs.width).toBeGreaterThanOrEqual(vp.width - 2);
     }
 
-    // Verify Home features: 7-day arrows, was/now line with real →, Grade notes with badges
+    // Verify Home features: compact school-year progress bar, since_yesterday, 7-day arrows, was/now line with real →, Grade notes with badges
+    await expect(page.locator('.year-progress-compact')).toBeVisible();
+    await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
     await expect(page.locator('.class-card .trend').first()).toBeVisible();
     await expect(page.locator('.cc-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.locator('.note .badge.risk', { hasText: 'Biggest risk' })).toBeVisible();
     await expect(page.locator('.note .badge.win', { hasText: 'Easiest win' })).toBeVisible();
+
+    // Settings drawer reachable from header button on Home
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#settingsOverlay')).toBeVisible();
+    await expect(page.locator('#settingsLockBtn')).toBeVisible();
+    await page.locator('#settingsClose').click();
+    await expect(page.locator('#settingsOverlay')).toBeHidden();
 
     if (!vp.desktop) {
       await assertMinFontSize(page, 16);
@@ -356,6 +371,9 @@ for (const vp of VIEWPORTS) {
     if (!vp.desktop) {
       await assertMinFontSize(page, 16);
     }
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-upcoming-phone-390x844.png'), fullPage: false });
+    }
 
     // Test Done tab: horizontal single-row class filter pills
     await page.locator('#tabNav [data-tab="done"]').click();
@@ -364,6 +382,9 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByText('Quiz 3')).toBeVisible();
     if (!vp.desktop) {
       await assertMinFontSize(page, 16);
+    }
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-done-phone-390x844.png'), fullPage: false });
     }
 
     // Test Help tab -> ALL inline Progress features + human date + sparkline points/labels
@@ -377,12 +398,16 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.getByText('Earlier moves')).toBeVisible();
+    // Settings drawer still reachable from Help tab
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#settingsOverlay')).toBeVisible();
+    await page.locator('#settingsClose').click();
     if (!vp.desktop) {
       await assertMinFontSize(page, 16);
     }
 
     if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: true });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: false });
     }
 
     // Drill into Physics class progress view
@@ -396,7 +421,7 @@ for (const vp of VIEWPORTS) {
 
 test('stale/very-stale status warnings, since_yesterday, and summer-break empty term card', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
+  const staleDate = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
   await page.route('**/v1/grades/latest', (route) =>
     route.fulfill({
       status: 200,
@@ -404,7 +429,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
       body: JSON.stringify({
         latest: {
           ...SYNTHETIC_LATEST,
-          last_updated: veryStaleDate,
+          last_updated: staleDate,
           students: [
             { ...SYNTHETIC_LATEST.students[0], since_yesterday: 'Physics dropped 3.0 points after Quiz 3.' },
           ],
@@ -425,6 +450,30 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.goto('/');
   await page.locator('#pinInput').fill(FIXTURE_PIN);
   await page.locator('#unlockBtn').click();
+
+  // Amber stale (>20h, <=44h)
+  await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
+  await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
+  await expect(page.locator('#statusText')).toContainText('Aeries updated');
+
+  // Red very-stale (>44h)
+  const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
+  await page.route('**/v1/grades/latest', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          last_updated: veryStaleDate,
+          students: [
+            { ...SYNTHETIC_LATEST.students[0], since_yesterday: 'Physics dropped 3.0 points after Quiz 3.' },
+          ],
+        },
+      }),
+    })
+  );
+  await page.reload();
 
   await expect(page.locator('#statusLine')).toHaveClass(/very-stale/);
   await expect(page.locator('#statusText')).toContainText('Not updated since');

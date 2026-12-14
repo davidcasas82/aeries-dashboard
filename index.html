@@ -31,8 +31,8 @@
         <header class="topbar">
             <div class="kid-switch" id="kidSwitch" role="tablist" aria-label="Switch student"></div>
             <div class="topbar-actions">
-                <button class="icon-btn" id="settingsBtn" type="button" aria-label="About this data">
-                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+                <button class="icon-btn" id="settingsBtn" type="button" aria-label="Settings">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
                 </button>
             </div>
             <p class="status" id="statusLine"><span class="dot" id="statusDot"></span><span id="statusText">Loading grades…</span></p>
@@ -99,6 +99,28 @@
             <div class="glance-work-list" id="glanceWorkList" hidden></div>
         </div>
     </aside>
+
+    <div class="settings-overlay" id="settingsOverlay" hidden>
+        <div class="settings-drawer card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <div class="settings-header">
+                <h2 id="settingsTitle">Settings</h2>
+                <button class="settings-close" id="settingsClose" type="button" aria-label="Close settings">×</button>
+            </div>
+            <div class="settings-section">
+                <h3>PIN &amp; lock</h3>
+                <p class="settings-hint" id="settingsPinStatus">Unlocked with your family PIN.</p>
+                <div class="help-actions">
+                    <button type="button" class="btn btn-secondary" id="settingsRefreshBtn">Refresh now</button>
+                    <button type="button" class="btn btn-primary" id="settingsLockBtn">Lock dashboard</button>
+                </div>
+            </div>
+            <div class="settings-section">
+                <h3>Shortcuts</h3>
+                <p class="settings-hint"><kbd>1</kbd> / <kbd>2</kbd> switch student · <kbd>Esc</kbd> close drawer</p>
+                <p class="settings-hint">Type and layout scale up automatically on larger screens for desk and car use.</p>
+            </div>
+        </div>
+    </div>
 
     <script>
         const REFRESH_MS = 30 * 60 * 1000;
@@ -2847,6 +2869,21 @@
                         <div class="class-grid">${cardsHtml || '<p class="empty-msg">No classes posted yet.</p>'}</div>
                     </section>`;
 
+            const yearFacts = !isSummerMode()
+                ? yearProgressFactsFromSession((currentData && currentData.school_session) || {})
+                : null;
+            const yearBarHtml = yearFacts
+                ? `<div class="year-progress-compact" aria-label="School year progress">
+                        <div class="year-progress-meta">
+                            <span>${yearFacts.quarter ? `${esc(yearFacts.quarter)} · ${esc(daysLeftCopy(yearFacts.quarterDaysLeft))}` : 'School year'}</span>
+                            <span class="nowrap">Year · ${esc(daysLeftCopy(yearFacts.yearDaysLeft))}</span>
+                        </div>
+                        <div class="year-bar-track" role="img" aria-label="${esc(yearFacts.progressPct)}% through the school year">
+                            <div class="year-bar-fill" style="width:${esc(yearFacts.progressPct)}%"></div>
+                        </div>
+                    </div>`
+                : '';
+
             const summerEmpty = !profiles.length && isSummerMode();
             const main = document.getElementById('mainContent');
             if (summerEmpty) {
@@ -2866,6 +2903,7 @@
                     <div class="page-head">
                         <h1>Home</h1>
                         <p>${esc(todayLabel)} · ${esc(cleanStudent.name)}</p>
+                        ${yearBarHtml}
                         ${sinceHtml}
                     </div>
                     ${standingBody}
@@ -2984,7 +3022,7 @@
                         <span class="score-pill ${tone}">${esc(scoreText)}</span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
-                            <span class="ai-sub">${esc(it.class_name)}${it.category ? ` · ${esc(it.category)}` : ''}${tile.label ? ` · ${esc(tile.label)}` : ''}</span>
+                            <span class="ai-sub">${esc(it.class_name)}${it.category ? ` · ${esc(it.category)}` : ''}${tile.label ? ` · <span class="nowrap">${esc(tile.label)}</span>` : ''}</span>
                         </span>
                         ${chevronSvg()}
                     </button>
@@ -3329,9 +3367,49 @@
                     switchTab(tab.dataset.tab);
                 });
             }
-            const aboutBtn = document.getElementById('settingsBtn');
-            if (aboutBtn) {
-                aboutBtn.addEventListener('click', () => switchTab('help'));
+            const settingsOverlay = document.getElementById('settingsOverlay');
+            const settingsClose = document.getElementById('settingsClose');
+            const settingsLockBtn = document.getElementById('settingsLockBtn');
+            const settingsRefreshBtn = document.getElementById('settingsRefreshBtn');
+            const openSettingsDrawer = () => {
+                if (!settingsOverlay) return;
+                const status = document.getElementById('settingsPinStatus');
+                if (status) {
+                    let kept = false;
+                    try { kept = localStorage.getItem(KEEP_KEY) === '1'; } catch {}
+                    status.textContent = kept
+                        ? 'PIN saved — staying unlocked on this device until you lock.'
+                        : 'Session unlock — PIN will be asked again when this tab closes.';
+                }
+                settingsOverlay.hidden = false;
+                settingsOverlay.classList.add('open');
+                if (settingsClose) settingsClose.focus();
+            };
+            const closeSettingsDrawer = () => {
+                if (!settingsOverlay || !settingsOverlay.classList.contains('open')) return;
+                settingsOverlay.classList.remove('open');
+                settingsOverlay.hidden = true;
+                const btn = document.getElementById('settingsBtn');
+                if (btn) btn.focus();
+            };
+            if (settingsOverlay) {
+                settingsOverlay.closeSettings = closeSettingsDrawer;
+                settingsOverlay.addEventListener('click', (e) => {
+                    if (e.target === settingsOverlay) closeSettingsDrawer();
+                });
+            }
+            if (settingsClose) settingsClose.addEventListener('click', closeSettingsDrawer);
+            if (settingsLockBtn) settingsLockBtn.addEventListener('click', () => {
+                closeSettingsDrawer();
+                lockDashboard();
+            });
+            if (settingsRefreshBtn) settingsRefreshBtn.addEventListener('click', () => {
+                closeSettingsDrawer();
+                refreshDashboard();
+            });
+            const settingsBtn = document.getElementById('settingsBtn');
+            if (settingsBtn) {
+                settingsBtn.addEventListener('click', openSettingsDrawer);
             }
             document.getElementById('glanceClose').addEventListener('click', closeGlanceDrawer);
             document.getElementById('glanceScrim').addEventListener('click', closeGlanceDrawer);
@@ -3342,6 +3420,8 @@
                 if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
                 if (e.key === 'Escape') {
                     closeGlanceDrawer();
+                    const overlay = document.getElementById('settingsOverlay');
+                    if (overlay && overlay.closeSettings) overlay.closeSettings();
                     return;
                 }
                 if (e.key === '1' && currentData && currentData.students && currentData.students.length >= 1) switchStudent(0);
