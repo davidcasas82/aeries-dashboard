@@ -1,7 +1,3 @@
-"""Remote prior grades, loud student switches, and a dropped class page.
-
-Synthetic students only. Names are Student 1 and Student 2. Ids are s1 and s2.
-"""
 import io
 import json
 import sys
@@ -73,6 +69,8 @@ class RemotePriorTests(unittest.TestCase):
         def fake(method, path, token, payload=None):
             self.calls.append((method, path, payload))
             if method == "GET" and path == "/v1/grades/latest":
+                if self.latest_error is not None:
+                    raise self.latest_error
                 return self.latest_body
             if method == "GET" and path == "/v1/grades/history":
                 return {"history": {"students": {}}}
@@ -84,6 +82,7 @@ class RemotePriorTests(unittest.TestCase):
             _student("s1", "Student 1"),
             _student("s2", "Student 2"),
         ])}
+        self.latest_error = None
         for patch in (
             mock.patch.object(scraper, "OUTPUT_FILE", self.output_path),
             mock.patch.object(scraper, "HISTORY_FILE", self.history_path),
@@ -146,6 +145,36 @@ class RemotePriorTests(unittest.TestCase):
             [student["sn"] for student in latest["students"]],
             ["s1", "s2"],
         )
+
+    def test_summer_does_not_publish_when_latest_cannot_be_read(self):
+        self.latest_error = RuntimeError("down")
+        with mock.patch.dict("os.environ", {"SUMMER_BREAK": "1"}):
+            with redirect_stdout(io.StringIO()):
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        self.assertIn("latest unavailable", str(caught.exception))
+        self.assertFalse(any(
+            method == "POST" and path == "/v1/grades" for method, path, _ in self.calls
+        ))
+        self.assertFalse(self.output_path.exists())
+
+    def test_a_failed_student_does_not_publish_when_latest_cannot_be_read(self):
+        self.latest_error = RuntimeError("down")
+
+        def explode(session, school_code, student_sn):
+            raise scraper.ScrapeError("student switch returned the login page")
+
+        with mock.patch.object(scraper, "login", return_value=object()), \
+             mock.patch.object(scraper, "switch_student", side_effect=explode), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}):
+            with redirect_stdout(io.StringIO()):
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        self.assertIn("latest unavailable", str(caught.exception))
+        self.assertFalse(any(
+            method == "POST" and path == "/v1/grades" for method, path, _ in self.calls
+        ))
+        self.assertFalse(self.output_path.exists())
 
     def test_a_local_file_is_the_prior_and_latest_is_not_fetched(self):
         self.output_path.write_text(json.dumps(_prior([_student("s1", "Student 1")])))
