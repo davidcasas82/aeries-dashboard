@@ -236,6 +236,32 @@ class RemotePriorTests(unittest.TestCase):
             ["s1", "s2"],
         )
 
+    def test_every_student_failed_keeps_the_previous_last_updated(self):
+        self.latest_body = _prior([
+            _student("s1", "Student 1"),
+            _student("s2", "Student 2"),
+        ])
+
+        def explode(session, school_code, student_sn):
+            raise scraper.ScrapeError("student switch returned the login page")
+
+        with mock.patch.object(scraper, "login", return_value=object()), \
+             mock.patch.object(scraper, "switch_student", side_effect=explode), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}):
+            with redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(scraper.ScrapeError):
+                    scraper.scrape_all()
+
+        self._assert_log_is_clean(out.getvalue())
+        latest = self._grades_post()
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+        self.assertEqual(
+            [student["classes"][0]["course_name"] for student in latest["students"]],
+            ["Lab", "Lab"],
+        )
+        saved = json.loads(self.output_path.read_text())
+        self.assertEqual(saved["last_updated"], "2026-12-01T00:00:00+00:00")
+
     def test_summer_does_not_publish_when_latest_cannot_be_read(self):
         self.latest_error = RuntimeError("down")
         with mock.patch.dict("os.environ", {"SUMMER_BREAK": "1"}):
@@ -448,15 +474,53 @@ class SwitchStudentTests(unittest.TestCase):
         self.assertNotIn("s2", message)
         self.assertNotIn("Student", message)
 
-    def test_page_without_the_active_student_raises(self):
+    def test_page_without_the_field_warns_and_continues(self):
         session = self._session(
             200,
             f"{scraper.BASE_URL}/student/Dashboard.aspx",
             body="<html></html>",
         )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            scraper.switch_student(session, "0", "s1")
-        self.assertNotIn("s1", str(caught.exception))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(scraper.switch_student(session, "0", "s1"))
+        text = out.getvalue()
+        self.assertIn(
+            "::warning::student switch could not confirm the active student (field not on page)",
+            text,
+        )
+        self.assertNotIn("s1", text)
+
+    def test_prefixed_active_student_field_matches(self):
+        session = self._session(
+            200,
+            f"{scraper.BASE_URL}/student/Dashboard.aspx",
+            body=(
+                '<input id="ctl00_MainContent_txtBackpackStudentID" '
+                'type="hidden" value="s1" />'
+            ),
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(scraper.switch_student(session, "0", "s1"))
+        text = out.getvalue()
+        self.assertNotIn("::warning::", text)
+        self.assertNotIn("s1", text)
+
+    def test_prefixed_field_for_a_different_student_raises(self):
+        session = self._session(
+            200,
+            f"{scraper.BASE_URL}/student/Dashboard.aspx",
+            body=(
+                '<input id="ctl00_MainContent_txtBackpackStudentID" '
+                'type="hidden" value="s1" />'
+            ),
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(scraper.ScrapeError) as caught:
+                scraper.switch_student(session, "0", "s2")
+        message = str(caught.exception)
+        self.assertIn("active student", message)
+        self.assertNotIn("s1", message)
+        self.assertNotIn("s2", message)
+        self.assertNotIn("field not on page", out.getvalue())
 
     def test_class_summary_html_raises(self):
         session = self._session(
