@@ -25,10 +25,17 @@
   --shadow-raised:0 2px 6px rgba(14,20,36,.08),0 14px 30px -14px rgba(14,20,36,.28);
   --fs-meta:.875rem; --fs-body:1rem; --fs-lead:1.125rem; --fs-title:1.1875rem; --fs-sec:1.25rem; --fs-h1:2.3rem; --fs-grade:1.5rem;
   --fs-pct:2rem; --fs-pct-unit:1.05rem; --fs-ring-letter:1.35rem; --ring-size:4.1rem;
-  --cc-pad-y:.9rem; --cc-pad-x:1rem; --cc-col-gap:.95rem; --cc-row-gap:.35rem;
+  --cc-pad:.9rem 1.1rem .9rem .9rem; --cc-col-gap:.95rem; --cc-row-gap:.35rem;
   --btn-radius:16px; --btn-height:3.25rem;
   --btn-primary-bg:#4338ca; --btn-primary-fg:#fff; --btn-primary-shadow:0 8px 18px -8px rgba(67,56,202,.7);
   --btn-secondary-bg:#e9e8fd; --btn-secondary-fg:#3730a3; --btn-secondary-shadow:none;
+}
+
+/* Car / coarse large desktop >= 1280px keeps the exact 2.5rem h1 scale */
+@media (pointer: coarse) and (min-width: 1280px){
+  :root{
+    --fs-h1:2.5rem;
+  }
 }
 
 /* Laptop / desktop fine-pointer density: slightly tighter type ramp and card spacing, body never < 15px */
@@ -37,7 +44,7 @@
     --radius-card:18px; --radius-chip:10px; --radius-tile:12px; --gap:.85rem;
     --fs-meta:.9375rem; --fs-body:1rem; --fs-lead:1.0625rem; --fs-title:1.25rem; --fs-sec:1.25rem; --fs-h1:2.125rem; --fs-grade:1.35rem;
     --fs-pct:2.125rem; --fs-pct-unit:1rem; --fs-ring-letter:1.1875rem; --ring-size:3.35rem;
-    --cc-pad-y:.75rem; --cc-pad-x:.9rem; --cc-col-gap:.75rem; --cc-row-gap:.25rem;
+    --cc-pad:.75rem .9rem; --cc-col-gap:.75rem; --cc-row-gap:.25rem;
     --btn-radius:14px; --btn-height:3rem;
   }
 }

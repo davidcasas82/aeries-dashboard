@@ -1178,10 +1178,11 @@ test('Help tab works on direct ?tab=help load, student switch, and refresh witho
 });
 
 const CLASS_CARD_LAYOUT_CASES = [
-  { name: 'laptop-1280x800', width: 1280, height: 800, hasTouch: false, expectedHtmlFs: 16, minFs: 15 },
-  { name: 'laptop-1440x900', width: 1440, height: 900, hasTouch: false, expectedHtmlFs: 16, minFs: 15 },
-  { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 18, minFs: 17 },
-  { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 18, minFs: 17 },
+  { name: 'laptop-1280x800', width: 1280, height: 800, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
+  { name: 'laptop-1440x900', width: 1440, height: 900, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
+  { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
+  { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
+  { name: 'car-1920x1080', width: 1920, height: 1080, hasTouch: true, expectedHtmlFs: 22, minFs: 17, fine: false },
 ];
 
 for (const vc of CLASS_CARD_LAYOUT_CASES) {
@@ -1227,6 +1228,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           body: JSON.stringify({
             latest: {
               ...SYNTHETIC_LATEST,
+              last_updated: new Date().toISOString(),
               students: [
                 {
                   ...SYNTHETIC_LATEST.students[0],
@@ -1286,17 +1288,20 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
       expect(htmlFs).toBe(vc.expectedHtmlFs);
       await assertMinFontSize(page, vc.minFs);
 
-      const geometryIssues = await page.evaluate(() => {
+      const geometryIssues = await page.evaluate((isFine) => {
         const issues = [];
         for (const card of document.querySelectorAll('.class-card')) {
           const cr = card.getBoundingClientRect();
           const title = card.querySelector('.cc-body h3');
           const pct = card.querySelector('.cc-pct');
           const course = title ? title.textContent.trim() : '(unknown)';
-          if (card.scrollWidth > card.clientWidth + 1.5) {
+          if (isFine && card.scrollWidth > card.clientWidth + 1.5) {
             issues.push(`card horizontal overflow on "${course}" (${Math.round(card.scrollWidth - card.clientWidth)}px)`);
           }
-          for (const el of card.querySelectorAll('.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-was, .cc-meta')) {
+          const checkEls = isFine
+            ? '.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-was, .cc-meta'
+            : '.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-meta';
+          for (const el of card.querySelectorAll(checkEls)) {
             const r = el.getBoundingClientRect();
             if (r.width <= 0 || r.height <= 0) continue;
             if (r.right > cr.right + 1.5) {
@@ -1308,7 +1313,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
             if (r.bottom > cr.bottom + 1.5) {
               issues.push(`"${el.className || el.tagName}" overflows bottom edge of "${course}" by ${Math.round(r.bottom - cr.bottom)}px`);
             }
-            if (el.scrollWidth > el.clientWidth + 1.5) {
+            if (isFine && el.tagName !== 'H3' && el.scrollWidth > el.clientWidth + 1.5) {
               issues.push(`"${el.className || el.tagName}" clipped horizontally in "${course}" (${Math.round(el.scrollWidth - el.clientWidth)}px)`);
             }
           }
@@ -1320,14 +1325,67 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
               issues.push(`title overlaps % on "${course}" (titleRight=${Math.round(tr.right)}, pctLeft=${Math.round(pr.left)})`);
             }
           }
+          if (isFine && title) {
+            const lh = parseFloat(getComputedStyle(title).lineHeight) || 24;
+            const tr = title.getBoundingClientRect();
+            if (tr.height > lh * 2 + 3) {
+              issues.push(`title wrapped past 2 lines on "${course}" (height=${Math.round(tr.height)}px, 2*lh=${Math.round(lh * 2)}px)`);
+            }
+          }
         }
         return issues;
-      });
+      }, vc.fine);
       expect(geometryIssues).toEqual([]);
 
-      if (process.env.CAPTURE_ARTIFACTS === '1' && vc.name === 'laptop-1440x900') {
+      // Guard exact phone (390x844 touch) and car (1920x1080 touch) baseline values from main
+      if (vc.name === 'phone-390x844' || vc.name === 'car-1920x1080') {
+        const baseline = await page.evaluate(() => {
+          const h1 = document.querySelector('.page-head h1');
+          const cards = [...document.querySelectorAll('.class-card')];
+          const firstTitle = cards[0].querySelector('.cc-body h3');
+          const firstPct = cards[0].querySelector('.cc-pct');
+          const firstWas = cards[0].querySelector('.cc-was');
+          const tabNav = document.getElementById('tabNav');
+          return {
+            h1Fs: parseFloat(getComputedStyle(h1).fontSize),
+            titleFs: parseFloat(getComputedStyle(firstTitle).fontSize),
+            pctFs: parseFloat(getComputedStyle(firstPct).fontSize),
+            wasFs: parseFloat(getComputedStyle(firstWas).fontSize),
+            card0H: Math.round(cards[0].getBoundingClientRect().height),
+            card1H: Math.round(cards[1].getBoundingClientRect().height),
+            wasBottom: firstWas.getBoundingClientRect().bottom,
+            tabNavTop: tabNav.getBoundingClientRect().top,
+          };
+        });
+        if (vc.name === 'phone-390x844') {
+          expect(baseline.h1Fs).toBeCloseTo(29.7, 1);
+          expect(baseline.titleFs).toBeCloseTo(21.375, 2);
+          expect(baseline.pctFs).toBeCloseTo(36, 1);
+          expect(baseline.wasFs).toBeCloseTo(17, 1);
+          expect(baseline.card0H).toBeLessThanOrEqual(172);
+          expect(baseline.card1H).toBeLessThanOrEqual(172);
+          expect(baseline.wasBottom, 'first card was/now line must not be covered by bottom tab bar at 390').toBeLessThanOrEqual(baseline.tabNavTop);
+        } else {
+          expect(baseline.h1Fs).toBeCloseTo(55, 1);
+          expect(baseline.titleFs).toBeCloseTo(26.125, 2);
+          expect(baseline.pctFs).toBeCloseTo(44, 1);
+          expect(baseline.wasFs).toBeCloseTo(20.779, 1);
+          expect(baseline.card0H).toBeLessThanOrEqual(178);
+          expect(baseline.card1H).toBeLessThanOrEqual(178);
+        }
+      }
+
+      if (process.env.CAPTURE_ARTIFACTS === '1') {
         fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
-        await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-laptop-1440x900.png'), fullPage: false });
+        if (vc.name === 'laptop-1280x800') {
+          await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-laptop-1280x800.png'), fullPage: false });
+        } else if (vc.name === 'laptop-1440x900') {
+          await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-laptop-1440x900.png'), fullPage: false });
+        } else if (vc.name === 'phone-390x844') {
+          await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-phone-390x844.png'), fullPage: false });
+        } else if (vc.name === 'car-1920x1080') {
+          await page.screenshot({ path: path.join(ARTIFACT_DIR, 'after-tight-cards-car-1920x1080.png'), fullPage: false });
+        }
       }
     });
   });

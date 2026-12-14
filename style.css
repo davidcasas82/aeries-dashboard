@@ -504,7 +504,7 @@ svg.ico{
   row-gap:var(--cc-row-gap);
   column-gap:var(--cc-col-gap);
   align-items:center;
-  padding:var(--cc-pad-y) var(--cc-pad-x);
+  padding:var(--cc-pad);
   width:100%;
   min-height:4.5rem;
 }
@@ -533,12 +533,17 @@ svg.ico{
   font-weight:700;
   line-height:1.2;
   min-width:0;
-  overflow-wrap:anywhere;
-  word-break:break-word;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  overflow-wrap:break-word;
 }
 .cc-foot{
   grid-column:2 / -1;
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   gap:.2rem;
   min-width:0;
 }
@@ -548,8 +553,6 @@ svg.ico{
   letter-spacing:-.03em;
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
-  justify-self:end;
-  align-self:start;
 }
 .cc-pct small{
   font-size:var(--fs-pct-unit);
@@ -573,10 +576,16 @@ svg.ico{
   font-size:var(--fs-meta);
   font-weight:700;
   color:var(--text-muted);
-  white-space:normal;
-  overflow-wrap:break-word;
-  line-height:1.25;
-  min-width:0;
+  white-space:nowrap;
+}
+@media (pointer: fine) and (min-width: 900px){
+  .cc-pct{justify-self:end;align-self:start}
+  .cc-was{
+    white-space:normal;
+    overflow-wrap:break-word;
+    line-height:1.25;
+    min-width:0;
+  }
 }
 .cc-was.up{color:var(--up)}
 .cc-was.down{color:var(--down)}
