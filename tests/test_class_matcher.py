@@ -178,7 +178,8 @@ class NoSilentZeros(unittest.TestCase):
         self.assertEqual(rows, [])
         other = [line for line in log.splitlines() if "same-name gradebook group" in line]
         self.assertEqual(len(other), 1)
-        self.assertIn("'Math'", other[0])
+        self.assertIn("class 1/1", other[0])
+        self.assertNotIn("Math", log)
         self.assertIn("period 3", other[0])
         self.assertIn("period 4", other[0])
         for score in ("87.4", "9", "10", "HW 12"):
@@ -207,7 +208,9 @@ class NoSilentZeros(unittest.TestCase):
         self.assertEqual(rows, [])
         lines = [l for l in log.splitlines() if "::warning::" in l]
         self.assertEqual(len(lines), 1)
-        self.assertIn("'Math' (period None) has a gradebook group but matched none", lines[0])
+        self.assertIn("class 1/1 (period None) has a gradebook group but matched none", lines[0])
+        for title in ("Math", "AP Math Analysis", "Applied Math", "Unit 2 Test", "Lab 1"):
+            self.assertNotIn(title, log)
 
     def test_each_kid_gets_its_own_warning(self):
         math = {"course_name": "Math", "period": 3}
