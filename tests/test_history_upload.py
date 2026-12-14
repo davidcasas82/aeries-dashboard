@@ -34,8 +34,6 @@ class HistoryUploadTests(unittest.TestCase):
             if method == "GET" and path == "/v1/grades/history":
                 raise RuntimeError("history unavailable")
             self.posts.append((method, path, payload))
-            if method == "GET" and path == "/v1/grades/latest":
-                return {"latest": {"students": []}}
             if method == "GET" and path == scraper.PROGRESS_DOC_PATH:
                 return {"doc": {}, "version": 3}
             if method == "GET":

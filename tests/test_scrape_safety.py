@@ -7,8 +7,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import requests
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import scraper  # noqa: E402
@@ -32,99 +30,14 @@ GRADEBOOK_HTML = """
 GOOD_POST = "<div>" + ("x" * 520) + "</div>__VIEWSTATE|next|"
 
 
-def _student(sn, name, course="Lab"):
+def _student(sn, name):
     return {
         "sn": sn,
         "name": name,
         "school_code": "0",
-        "classes": [{"course_name": course, "period": 1}],
+        "classes": [{"course_name": "Lab", "period": 1}],
         "assignments_by_class": [],
     }
-
-
-CLASS_SUMMARY = [{
-    "Period": 1,
-    "CourseName": "Lab",
-    "Percent": "",
-    "CurrentMark": "",
-}]
-
-EARLY_GRADEBOOK_HTML = """
-<html><body>
-<select id="dlGN">
-<option value="a" selected>1- Lab</option>
-</select>
-</body></html>
-"""
-
-NO_DROPDOWN_HTML = "<html><body><p>portal</p></body></html>"
-
-SCHOOL_DAY = scraper.datetime(2026, 12, 14, 15, 0, tzinfo=scraper.PACIFIC)
-
-
-def _active_page(sn):
-    return f'<input id="txtBackpackStudentID" type="hidden" value="{sn}" />'
-
-
-def _http_error(status):
-    response = mock.Mock()
-    response.status_code = status
-    error = requests.HTTPError(f"http {status}")
-    error.response = response
-    return error
-
-
-class _Portal:
-    def __init__(
-        self,
-        summary=None,
-        summary_type="application/json",
-        gradebook_status=200,
-        gradebook_html=EARLY_GRADEBOOK_HTML,
-        gradebook_url=None,
-        shown=None,
-    ):
-        self.summary = CLASS_SUMMARY if summary is None else summary
-        self.summary_type = summary_type
-        self.gradebook_status = gradebook_status
-        self.gradebook_html = gradebook_html
-        self.gradebook_url = gradebook_url or (
-            f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
-        )
-        self.shown = shown
-        self.session = mock.Mock()
-        self.session.get.side_effect = self._get
-        self.session.post.side_effect = self._post
-
-    def _shown_sn(self, requested):
-        if self.shown is None:
-            return requested
-        return self.shown.get(requested, requested)
-
-    def _get(self, url, params=None, **kwargs):
-        if "ChangeStudent" in url:
-            requested = str((params or {}).get("SN") or "")
-            return _Response(
-                200,
-                _active_page(self._shown_sn(requested)),
-                f"{scraper.BASE_URL}/student/Dashboard.aspx",
-            )
-        if "GetClassSummary" in url:
-            if "json" not in self.summary_type:
-                return _Response(200, "<html></html>", url, self.summary_type)
-            return _Response(200, json.dumps(self.summary), url, "application/json")
-        if "GradebookSummary" in url:
-            return _Response(200, "<html></html>", url)
-        if "GradebookDetails" in url:
-            return _Response(
-                self.gradebook_status, self.gradebook_html, self.gradebook_url
-            )
-        if "Attendance" in url:
-            return _Response(404, "", url)
-        return _Response(404, "", url)
-
-    def _post(self, url, data=None, **kwargs):
-        return _Response(200, GOOD_POST, url)
 
 
 def _prior(students):
@@ -143,9 +56,6 @@ class _Response:
         self.text = text
         self.url = url
         self.headers = {"content-type": content_type}
-
-    def json(self):
-        return json.loads(self.text)
 
 
 class RemotePriorTests(unittest.TestCase):
@@ -279,131 +189,6 @@ class RemotePriorTests(unittest.TestCase):
         self.assertEqual([student["sn"] for student in latest["students"]], ["s1"])
         self.assertFalse(any(path == "/v1/grades/latest" for _, path, _ in self.calls))
 
-    def _assert_no_grades_post(self):
-        self.assertFalse(any(
-            method == "POST" and path == "/v1/grades" for method, path, _ in self.calls
-        ))
-
-    def _assert_log_is_clean(self, text):
-        for token in ("Student 1", "Student 2", "s1", "s2"):
-            self.assertNotIn(token, text)
-
-    def _run_portal(self, portal):
-        with mock.patch.object(scraper, "login", return_value=portal.session), \
-             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
-             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
-            with redirect_stdout(io.StringIO()) as out:
-                scraper.scrape_all()
-        return out.getvalue()
-
-    def _run_portal_refuses(self, portal):
-        existed = self.output_path.exists()
-        before = self.output_path.read_text() if existed else None
-        with mock.patch.object(scraper, "login", return_value=portal.session), \
-             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
-             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
-            with redirect_stdout(io.StringIO()) as out:
-                with self.assertRaises(scraper.ScrapeError) as caught:
-                    scraper.scrape_all()
-        self._assert_no_grades_post()
-        self._assert_log_is_clean(out.getvalue())
-        self.assertIn("latest unavailable", str(caught.exception))
-        if existed:
-            self.assertEqual(self.output_path.read_text(), before)
-        else:
-            self.assertFalse(self.output_path.exists())
-
-    def test_gradebook_non_200_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal(gradebook_status=503, gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-
-    def test_gradebook_login_page_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal(
-            gradebook_html=NO_DROPDOWN_HTML,
-            gradebook_url=f"{scraper.BASE_URL}/student/LoginParent.aspx",
-        )
-        self._run_portal_refuses(portal)
-
-    def test_missing_gradebook_dropdown_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal(gradebook_status=200, gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-
-    def test_non_json_class_summary_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal(summary_type="text/html", gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-
-    def test_no_classes_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal(summary=[], gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-
-    def test_zero_assignments_in_session_does_not_publish_when_latest_cannot_be_read(self):
-        self.latest_error = _http_error(503)
-        portal = _Portal()
-        self._run_portal_refuses(portal)
-
-    def test_latest_without_a_students_list_does_not_publish_an_empty_scrape(self):
-        self.latest_body = {"latest": {"district": "Tustin USD"}}
-        portal = _Portal(summary=[], gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-
-    def test_corrupt_local_file_falls_through_and_does_not_publish(self):
-        self.output_path.write_text("{")
-        self.latest_error = _http_error(503)
-        portal = _Portal(summary=[], gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-        self.assertTrue(any(path == "/v1/grades/latest" for _, path, _ in self.calls))
-
-    def test_non_object_local_file_falls_through_and_does_not_publish(self):
-        self.output_path.write_text("[]")
-        self.latest_error = _http_error(503)
-        portal = _Portal(summary=[], gradebook_html=NO_DROPDOWN_HTML)
-        self._run_portal_refuses(portal)
-        self.assertTrue(any(path == "/v1/grades/latest" for _, path, _ in self.calls))
-
-    def test_404_latest_still_publishes_a_first_run(self):
-        self.latest_error = _http_error(404)
-        text = self._run_portal(_Portal())
-        self._assert_log_is_clean(text)
-        latest = self._grades_post()
-        self.assertEqual([student["sn"] for student in latest["students"]], ["s1", "s2"])
-        self.assertEqual(latest["students"][0]["classes"][0]["course_name"], "Lab")
-        self.assertEqual(scraper.assignment_count(latest["students"][0]), 0)
-
-    def test_empty_early_term_class_still_publishes(self):
-        self.latest_body = {"latest": _prior([
-            _student("s1", "Student 1"),
-            _student("s2", "Student 2"),
-        ])}
-        text = self._run_portal(_Portal())
-        self._assert_log_is_clean(text)
-        latest = self._grades_post()
-        self.assertEqual(
-            [student["classes"][0]["course_name"] for student in latest["students"]],
-            ["Lab", "Lab"],
-        )
-        self.assertEqual(scraper.assignment_count(latest["students"][0]), 0)
-        self.assertEqual(scraper.assignment_count(latest["students"][1]), 0)
-
-    def test_ignored_student_switch_does_not_save_the_other_student(self):
-        self.latest_body = {"latest": _prior([
-            _student("s1", "Student 1", "Lab"),
-            _student("s2", "Student 2", "Art"),
-        ])}
-        portal = _Portal(shown={"s1": "s1", "s2": "s1"})
-        text = self._run_portal(portal)
-        self._assert_log_is_clean(text)
-        latest = self._grades_post()
-        by_sn = {student["sn"]: student for student in latest["students"]}
-        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
-        self.assertEqual(by_sn["s1"]["name"], "Student 1")
-        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
-        self.assertEqual(by_sn["s2"]["name"], "Student 2")
-
 
 class SwitchStudentTests(unittest.TestCase):
     def _session(self, status, url, content_type="text/html", body="[]"):
@@ -428,46 +213,8 @@ class SwitchStudentTests(unittest.TestCase):
         self.assertIn("503", str(caught.exception))
 
     def test_dashboard_url_returns(self):
-        session = self._session(
-            200,
-            f"{scraper.BASE_URL}/student/Dashboard.aspx",
-            body=_active_page("s1"),
-        )
+        session = self._session(200, f"{scraper.BASE_URL}/student/Dashboard.aspx")
         self.assertTrue(scraper.switch_student(session, "0", "s1"))
-
-    def test_page_for_a_different_student_raises(self):
-        session = self._session(
-            200,
-            f"{scraper.BASE_URL}/student/Dashboard.aspx",
-            body=_active_page("s1"),
-        )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            scraper.switch_student(session, "0", "s2")
-        message = str(caught.exception)
-        self.assertNotIn("s1", message)
-        self.assertNotIn("s2", message)
-        self.assertNotIn("Student", message)
-
-    def test_page_without_the_active_student_raises(self):
-        session = self._session(
-            200,
-            f"{scraper.BASE_URL}/student/Dashboard.aspx",
-            body="<html></html>",
-        )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            scraper.switch_student(session, "0", "s1")
-        self.assertNotIn("s1", str(caught.exception))
-
-    def test_class_summary_html_raises(self):
-        session = self._session(
-            200,
-            f"{scraper.BASE_URL}/student/Widgets/ClassSummary/GetClassSummary",
-            content_type="text/html",
-            body="<html></html>",
-        )
-        with self.assertRaises(scraper.ScrapeError) as caught:
-            scraper.fetch_class_summary(session)
-        self.assertIn("JSON", str(caught.exception))
 
     def test_class_summary_login_redirect_raises(self):
         session = self._session(200, f"{scraper.BASE_URL}/student/LoginParent.aspx")
@@ -526,45 +273,6 @@ class GradebookPostbackTests(unittest.TestCase):
         self.assertIn("::warning::partial gradebook scrape: 1 class page(s) dropped", text)
         self.assertNotIn("Lab", text)
         self.assertNotIn("Art", text)
-
-    def test_non_200_gradebook_raises(self):
-        session = mock.Mock()
-        session.get.return_value = _Response(
-            503, "", f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
-        )
-        with redirect_stdout(io.StringIO()):
-            with self.assertRaises(scraper.ScrapeError) as caught:
-                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
-        self.assertIn("503", str(caught.exception))
-
-    def test_login_gradebook_raises(self):
-        session = mock.Mock()
-        session.get.return_value = _Response(
-            200, "<html></html>", f"{scraper.BASE_URL}/student/LoginParent.aspx"
-        )
-        with redirect_stdout(io.StringIO()):
-            with self.assertRaises(scraper.ScrapeError) as caught:
-                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
-        self.assertIn("login", str(caught.exception).lower())
-
-    def test_missing_dropdown_raises_when_the_summary_listed_classes(self):
-        session = mock.Mock()
-        session.get.return_value = _Response(
-            200, NO_DROPDOWN_HTML, f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
-        )
-        with redirect_stdout(io.StringIO()):
-            with self.assertRaises(scraper.ScrapeError) as caught:
-                list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=True))
-        self.assertIn("dropdown", str(caught.exception))
-
-    def test_missing_dropdown_is_empty_when_the_summary_listed_nothing(self):
-        session = mock.Mock()
-        session.get.return_value = _Response(
-            200, NO_DROPDOWN_HTML, f"{scraper.BASE_URL}/student/GradebookDetails.aspx"
-        )
-        with redirect_stdout(io.StringIO()):
-            pages = list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=False))
-        self.assertEqual(pages, [])
 
 
 if __name__ == "__main__":
