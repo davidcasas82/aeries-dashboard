@@ -2897,6 +2897,8 @@ def _drop_duplicate_gradebook_copy(data):
             continue
         student.pop("classroom", None)
         student["assignments_by_class"] = _compact_gradebook(student)
+        if isinstance(student.get("view"), dict):
+            student["view"].pop("glance", None)
         replaced += 1
     return replaced
 
@@ -3057,6 +3059,7 @@ def save_grade_history(history):
 
 SCORED_LOG_PATH = "/v1/docs/aeries/scored-log"
 PROGRESS_DOC_PATH = "/v1/docs/aeries/progress"
+WORK_DOC_PATH = "/v1/docs/aeries/work"
 SCORED_LOG_KEEP_DAYS = 120
 # family-data caps a doc at 900k characters. Stay well under it.
 SCORED_LOG_MAX_CHARS = 600_000
@@ -3246,6 +3249,36 @@ def publish_progress(latest_students, history, today=None):
     version = int(current.get("version") or 0)
     saved = family_request("PUT", PROGRESS_DOC_PATH, token, {"doc": doc, "version": version})
     print(f"family-data: progress published, version {saved.get('version')}")
+    return doc
+
+
+def publish_work_doc(latest_students, today=None, scored_log=None, failed_sns=None):
+    """PUT the modular work doc to /v1/docs/aeries/work. Not part of latest."""
+    if not family_data_configured():
+        return None
+    import work_doc as work_view
+
+    token = family_unlock()
+    if scored_log is None:
+        try:
+            logged = family_request("GET", SCORED_LOG_PATH, token)
+            scored_log = logged.get("doc") if isinstance(logged.get("doc"), dict) else {}
+        except Exception:
+            scored_log = {}
+    current = family_request("GET", WORK_DOC_PATH, token)
+    existing_doc = current.get("doc") if isinstance(current.get("doc"), dict) else None
+    version = int(current.get("version") or 0)
+    doc = work_view.build_work_doc(
+        latest_students,
+        today=today or pacific_today(),
+        scored_log=scored_log,
+        existing_doc=existing_doc,
+        failed_sns=failed_sns,
+    )
+    size, trimmed = work_view.fit_work_doc(doc)
+    saved = family_request("PUT", WORK_DOC_PATH, token, {"doc": doc, "version": version})
+    trim_note = f", trimmed={trimmed}" if trimmed else ""
+    print(f"family-data: work doc published, {size // 1000} KB{trim_note}, version {saved.get('version')}")
     return doc
 
 
@@ -5486,6 +5519,7 @@ def scrape_all():
         print("  Classroom: no exports (service account unset or nothing shared yet)")
 
     failed = 0
+    failed_sns = set()
     fresh_scores = []
     for i, student in enumerate(STUDENTS, start=1):
         label = student_log_label(i)
@@ -5542,6 +5576,7 @@ def scrape_all():
             if issue:
                 print(f"  WARNING: {issue} — keeping previous snapshot")
                 failed += 1
+                failed_sns.add(str(student["sn"]))
                 if prior:
                     data["students"].append(prior)
                 continue
@@ -5582,6 +5617,7 @@ def scrape_all():
         except Exception as e:
             print(f"  WARNING: scrape failed for {label} ({e})")
             failed += 1
+            failed_sns.add(str(student["sn"]))
             if prior:
                 data["students"].append(prior)
 
@@ -5605,6 +5641,10 @@ def scrape_all():
             print("progress not saved: history incomplete")
     except Exception as exc:
         print(f"::warning::progress not saved this run ({exc})")
+    try:
+        publish_work_doc(data.get("students") or [], pacific_today(), failed_sns=failed_sns)
+    except Exception as exc:
+        print(f"::warning::work doc not saved this run ({exc})")
     print(f"\nData written to {OUTPUT_FILE}")
     if getattr(history, "complete", True):
         print(f"History written to {HISTORY_FILE}")

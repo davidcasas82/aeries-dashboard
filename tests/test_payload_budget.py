@@ -8,8 +8,10 @@ row count, not a Classroom filler string.
 import copy
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 import scraper
+import work_doc
 from classroom import json_chars
 
 
@@ -182,6 +184,7 @@ class ViewBoundTests(unittest.TestCase):
             got = 0
             for student in data["students"]:
                 self.assertNotIn("classroom", student)
+                self.assertNotIn("glance", student["view"])
                 self.assertIn("insight_facts", student)
                 self.assertTrue(student["since_yesterday"])
                 for cls in student["view"]["classes"]:
@@ -189,12 +192,6 @@ class ViewBoundTests(unittest.TestCase):
                         got += 1
                         self.assertTrue(row.get("description"))
                         self.assertTrue(row.get("due_date"))
-                work = [
-                    item
-                    for card in student["view"]["glance"]["standing"]
-                    for item in (card.get("drawer") or {}).get("work") or []
-                ]
-                self.assertGreater(len(work), 0)
                 self.assertIn("B", [c.get("mark") for c in student["classes"]])
             self.assertEqual(got, expected)
 
@@ -258,6 +255,146 @@ class SnapshotCapTests(unittest.TestCase):
             self.assertEqual(scraper.fit_snapshot_scores(copy.deepcopy(snap)), 0)
         # Room to spare: the larger snapshot stays at least 4,000 under the cap.
         self.assertLess(max(sizes), 16_000, sizes)
+
+
+class ModularWorkDocTests(unittest.TestCase):
+    def test_3x_spring_work_doc_stays_under_budget_and_keeps_rich_fields(self):
+        data = _payload(3)
+        # Enrich one row with full Classroom metadata (topic, rubric, materials with url, >600-char instructions, history)
+        sample_row = data["students"][0]["assignments_by_class"][0]["assignments"][0]
+        sample_row["classroom"] = {
+            "id": "rich-1",
+            "link": "https://classroom.google.com/c/course/a/rich-1",
+            "state": "TURNED_IN",
+            "state_label": "Turned in",
+            "late": True,
+            "turned_in_on": "2026-12-07",
+            "topic": "Unit 4: Kinematics",
+            "instructions": "Explain your reasoning step by step. " * 30,
+            "rubric": [
+                {"title": "Work shown", "max_points": 4},
+                {"title": "Accuracy", "max_points": 6},
+            ],
+            "materials": [
+                {"kind": "drive", "title": "Lab Guide", "url": "https://drive.google.com/file/d/abc/view"},
+            ],
+        }
+        data["students"][0]["classroom"]["courses"][0]["items"].append({
+            "id": "rich-1",
+            "type": "assignment",
+            "title": sample_row["description"],
+            "topic": "Unit 4: Kinematics",
+            "instructions": "Explain your reasoning step by step. " * 30,
+            "materials": [
+                {"kind": "drive", "title": "Lab Guide", "url": "https://drive.google.com/file/d/abc/view"},
+            ],
+            "rubric": {
+                "criteria": [
+                    {"title": "Work shown", "max_points": 4},
+                    {"title": "Accuracy", "max_points": 6},
+                ],
+            },
+            "submission": {
+                "state": "TURNED_IN",
+                "state_label": "Turned in",
+                "turned_in_on": "2026-12-07",
+                "late": True,
+                "history": [{"kind": "state", "on": "2026-12-07", "state": "TURNED_IN"}],
+            },
+        })
+
+        doc = work_doc.build_work_doc(data["students"], today=TODAY)
+        size, _trimmed = work_doc.fit_work_doc(doc)
+        self.assertLessEqual(size, work_doc.WORK_DOC_TARGET_CHARS)
+        self.assertLessEqual(size, work_doc.WORK_DOC_MAX_CHARS)
+
+        # Verify both upcoming and done items exist across full horizon
+        buckets = {item["bucket"] for st in doc["students"] for item in st["items"]}
+        self.assertIn("upcoming", buckets)
+        self.assertIn("done", buckets)
+
+        # Verify rich fields on the enriched item
+        rich = next(
+            it for it in doc["students"][0]["items"]
+            if it["title"] == sample_row["description"] and it.get("topic") == "Unit 4: Kinematics"
+        )
+        self.assertEqual(rich["topic"], "Unit 4: Kinematics")
+        self.assertEqual(rich["rubric"], [{"title": "Work shown", "max_points": 4}, {"title": "Accuracy", "max_points": 6}])
+        self.assertEqual(rich["materials"], [{"kind": "drive", "title": "Lab Guide", "url": "https://drive.google.com/file/d/abc/view"}])
+        self.assertLessEqual(len(rich["instructions"]), work_doc.WORK_INSTRUCTIONS_MAX_CHARS)
+        self.assertEqual(rich["submission"]["state"], "TURNED_IN")
+        self.assertEqual(rich["turned_in_on"], "2026-12-07")
+        self.assertTrue(rich["late"])
+        self.assertIn("history", rich)
+        self.assertEqual(rich["history"]["turned_in_on"], "2026-12-07")
+
+    def test_publish_work_doc_puts_to_v1_docs_aeries_work(self):
+        data = _payload(1)
+        calls = []
+
+        def fake_request(method, path, token, payload=None):
+            calls.append((method, path, payload))
+            if method == "GET":
+                return {"doc": {}, "version": 3}
+            return {"ok": True, "version": 4}
+
+        with patch.object(scraper, "family_data_configured", return_value=True), \
+             patch.object(scraper, "family_unlock", return_value="tok"), \
+             patch.object(scraper, "family_request", side_effect=fake_request):
+            doc = scraper.publish_work_doc(data["students"], today=TODAY)
+
+        self.assertIsNotNone(doc)
+        self.assertEqual(calls[-1][0], "PUT")
+        self.assertEqual(calls[-1][1], "/v1/docs/aeries/work")
+        self.assertEqual(calls[-1][2]["version"], 3)
+
+    def test_failed_carried_student_keeps_previous_work_doc_classroom_items(self):
+        # First run: both students succeed with full Classroom blocks and Classroom-only items
+        full = _payload(1)
+        full["students"][1]["classroom"]["courses"][0]["items"].append({
+            "id": "cr-only-99",
+            "type": "assignment",
+            "title": "Classroom-Only Study Guide",
+            "topic": "Finals Prep",
+            "due": "2026-12-18T15:00:00.000Z",
+            "instructions": "Complete sections 1-3 before Friday.",
+            "materials": [{"kind": "drive", "title": "Study Guide PDF", "url": "https://drive.google.com/file/d/sg/view"}],
+            "submission": {"state": "CREATED", "state_label": "Assigned", "late": False},
+        })
+        existing_work = work_doc.build_work_doc(full["students"], today=TODAY)
+
+        # Next run: student 1 scrapes fresh; student 2 fails and is carried forward from slim published latest
+        slim_published = scraper.family_publish_payload(full, today=TODAY)
+        carried_s2 = slim_published["students"][1]
+        self.assertNotIn("classroom", carried_s2)
+
+        fresh_s1 = copy.deepcopy(full["students"][0])
+        fresh_s1["assignments_by_class"][0]["assignments"][0]["description"] = "Fresh Homework S1"
+
+        calls = []
+
+        def fake_request(method, path, token, payload=None):
+            calls.append((method, path, payload))
+            if method == "GET" and path == "/v1/docs/aeries/work":
+                return {"doc": existing_work, "version": 7}
+            if method == "GET":
+                return {"doc": {}, "version": 1}
+            return {"ok": True, "version": 8}
+
+        with patch.object(scraper, "family_data_configured", return_value=True), \
+             patch.object(scraper, "family_unlock", return_value="tok"), \
+             patch.object(scraper, "family_request", side_effect=fake_request):
+            doc = scraper.publish_work_doc([fresh_s1, carried_s2], today=TODAY, failed_sns={"2"})
+
+        s1_titles = {it["title"] for it in doc["students"][0]["items"]}
+        self.assertIn("Fresh Homework S1", s1_titles)
+
+        s2_items = doc["students"][1]["items"]
+        cr_only = [it for it in s2_items if it["title"] == "Classroom-Only Study Guide"]
+        self.assertEqual(len(cr_only), 1)
+        self.assertEqual(cr_only[0]["topic"], "Finals Prep")
+        self.assertEqual(cr_only[0]["materials"][0]["url"], "https://drive.google.com/file/d/sg/view")
+        self.assertEqual(calls[-1][2]["version"], 7)
 
 
 if __name__ == "__main__":
