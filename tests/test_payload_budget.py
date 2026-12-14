@@ -348,6 +348,54 @@ class ModularWorkDocTests(unittest.TestCase):
         self.assertEqual(calls[-1][1], "/v1/docs/aeries/work")
         self.assertEqual(calls[-1][2]["version"], 3)
 
+    def test_failed_carried_student_keeps_previous_work_doc_classroom_items(self):
+        # First run: both students succeed with full Classroom blocks and Classroom-only items
+        full = _payload(1)
+        full["students"][1]["classroom"]["courses"][0]["items"].append({
+            "id": "cr-only-99",
+            "type": "assignment",
+            "title": "Classroom-Only Study Guide",
+            "topic": "Finals Prep",
+            "due": "2026-12-18T15:00:00.000Z",
+            "instructions": "Complete sections 1-3 before Friday.",
+            "materials": [{"kind": "drive", "title": "Study Guide PDF", "url": "https://drive.google.com/file/d/sg/view"}],
+            "submission": {"state": "CREATED", "state_label": "Assigned", "late": False},
+        })
+        existing_work = work_doc.build_work_doc(full["students"], today=TODAY)
+
+        # Next run: student 1 scrapes fresh; student 2 fails and is carried forward from slim published latest
+        slim_published = scraper.family_publish_payload(full, today=TODAY)
+        carried_s2 = slim_published["students"][1]
+        self.assertNotIn("classroom", carried_s2)
+
+        fresh_s1 = copy.deepcopy(full["students"][0])
+        fresh_s1["assignments_by_class"][0]["assignments"][0]["description"] = "Fresh Homework S1"
+
+        calls = []
+
+        def fake_request(method, path, token, payload=None):
+            calls.append((method, path, payload))
+            if method == "GET" and path == "/v1/docs/aeries/work":
+                return {"doc": existing_work, "version": 7}
+            if method == "GET":
+                return {"doc": {}, "version": 1}
+            return {"ok": True, "version": 8}
+
+        with patch.object(scraper, "family_data_configured", return_value=True), \
+             patch.object(scraper, "family_unlock", return_value="tok"), \
+             patch.object(scraper, "family_request", side_effect=fake_request):
+            doc = scraper.publish_work_doc([fresh_s1, carried_s2], today=TODAY, failed_sns={"2"})
+
+        s1_titles = {it["title"] for it in doc["students"][0]["items"]}
+        self.assertIn("Fresh Homework S1", s1_titles)
+
+        s2_items = doc["students"][1]["items"]
+        cr_only = [it for it in s2_items if it["title"] == "Classroom-Only Study Guide"]
+        self.assertEqual(len(cr_only), 1)
+        self.assertEqual(cr_only[0]["topic"], "Finals Prep")
+        self.assertEqual(cr_only[0]["materials"][0]["url"], "https://drive.google.com/file/d/sg/view")
+        self.assertEqual(calls[-1][2]["version"], 7)
+
 
 if __name__ == "__main__":
     unittest.main()

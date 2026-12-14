@@ -7,6 +7,7 @@ history summary) so `latest` stays slim while Upcoming and Done tabs have rich
 per-item detail.
 """
 
+import copy
 from datetime import datetime, timezone
 
 import classroom
@@ -337,8 +338,28 @@ def _compact_item(row):
     return out
 
 
-def build_work_doc(students, today=None, scored_log=None):
-    """Build the modular /v1/docs/aeries/work document for all students."""
+def _entry_has_classroom_detail(entry):
+    """True if a previous work-doc student entry carries Classroom metadata or Classroom-only items."""
+    if not isinstance(entry, dict):
+        return False
+    for item in entry.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("source") in ("classroom", "aeries+classroom"):
+            return True
+        if item.get("topic") or item.get("rubric") or item.get("materials") or item.get("instructions"):
+            return True
+    return False
+
+
+def build_work_doc(students, today=None, scored_log=None, existing_doc=None, failed_sns=None):
+    """Build the modular /v1/docs/aeries/work document for all students.
+
+    When a student's scrape failed (in ``failed_sns``) or was carried forward from
+    the slim published ``latest`` copy without a Classroom block, reuse their
+    previous work-doc entry from ``existing_doc`` so Classroom detail and
+    Classroom-only items are not wiped out.
+    """
     if isinstance(today, datetime):
         today_date = today.date()
     elif today is not None:
@@ -346,15 +367,30 @@ def build_work_doc(students, today=None, scored_log=None):
     else:
         today_date = datetime.now(timezone.utc).date()
 
+    failed_set = {str(sn) for sn in (failed_sns or []) if sn is not None}
+    prev_by_sn = {}
+    if isinstance(existing_doc, dict):
+        for prev in existing_doc.get("students") or []:
+            if isinstance(prev, dict) and prev.get("sn"):
+                prev_by_sn[str(prev["sn"])] = prev
+
+    built_students = []
+    for s in (students or []):
+        if not isinstance(s, dict):
+            continue
+        sn = str(s.get("sn") or "")
+        prev = prev_by_sn.get(sn)
+        carried_without_classroom = not isinstance(s.get("classroom"), dict) and _entry_has_classroom_detail(prev)
+        if prev is not None and (sn in failed_set or carried_without_classroom):
+            built_students.append(copy.deepcopy(prev))
+        else:
+            built_students.append(_build_student_work(s, today_date, scored_log=scored_log))
+
     doc = {
         "schema": 1,
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "as_of": today_date.isoformat(),
-        "students": [
-            _build_student_work(s, today_date, scored_log=scored_log)
-            for s in (students or [])
-            if isinstance(s, dict)
-        ],
+        "students": built_students,
     }
     return doc
 

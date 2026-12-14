@@ -3252,7 +3252,7 @@ def publish_progress(latest_students, history, today=None):
     return doc
 
 
-def publish_work_doc(latest_students, today=None, scored_log=None):
+def publish_work_doc(latest_students, today=None, scored_log=None, failed_sns=None):
     """PUT the modular work doc to /v1/docs/aeries/work. Not part of latest."""
     if not family_data_configured():
         return None
@@ -3265,10 +3265,17 @@ def publish_work_doc(latest_students, today=None, scored_log=None):
             scored_log = logged.get("doc") if isinstance(logged.get("doc"), dict) else {}
         except Exception:
             scored_log = {}
-    doc = work_view.build_work_doc(latest_students, today=today or pacific_today(), scored_log=scored_log)
-    size, trimmed = work_view.fit_work_doc(doc)
     current = family_request("GET", WORK_DOC_PATH, token)
+    existing_doc = current.get("doc") if isinstance(current.get("doc"), dict) else None
     version = int(current.get("version") or 0)
+    doc = work_view.build_work_doc(
+        latest_students,
+        today=today or pacific_today(),
+        scored_log=scored_log,
+        existing_doc=existing_doc,
+        failed_sns=failed_sns,
+    )
+    size, trimmed = work_view.fit_work_doc(doc)
     saved = family_request("PUT", WORK_DOC_PATH, token, {"doc": doc, "version": version})
     trim_note = f", trimmed={trimmed}" if trimmed else ""
     print(f"family-data: work doc published, {size // 1000} KB{trim_note}, version {saved.get('version')}")
@@ -5512,6 +5519,7 @@ def scrape_all():
         print("  Classroom: no exports (service account unset or nothing shared yet)")
 
     failed = 0
+    failed_sns = set()
     fresh_scores = []
     for i, student in enumerate(STUDENTS, start=1):
         label = student_log_label(i)
@@ -5568,6 +5576,7 @@ def scrape_all():
             if issue:
                 print(f"  WARNING: {issue} — keeping previous snapshot")
                 failed += 1
+                failed_sns.add(str(student["sn"]))
                 if prior:
                     data["students"].append(prior)
                 continue
@@ -5608,6 +5617,7 @@ def scrape_all():
         except Exception as e:
             print(f"  WARNING: scrape failed for {label} ({e})")
             failed += 1
+            failed_sns.add(str(student["sn"]))
             if prior:
                 data["students"].append(prior)
 
@@ -5632,7 +5642,7 @@ def scrape_all():
     except Exception as exc:
         print(f"::warning::progress not saved this run ({exc})")
     try:
-        publish_work_doc(data.get("students") or [], pacific_today())
+        publish_work_doc(data.get("students") or [], pacific_today(), failed_sns=failed_sns)
     except Exception as exc:
         print(f"::warning::work doc not saved this run ({exc})")
     print(f"\nData written to {OUTPUT_FILE}")
