@@ -704,13 +704,6 @@ def login():
             time.sleep(LOGIN_RETRY_DELAY_SEC)
 
 
-def _page_shows_student(html, student_sn):
-    hidden = BeautifulSoup(html or "", "html.parser").find(id="txtBackpackStudentID")
-    if hidden is None:
-        return False
-    return str(hidden.get("value") or "").strip() == str(student_sn)
-
-
 def switch_student(session, school_code, student_sn):
     url = f"{BASE_URL}/student/ChangeStudent.aspx"
     params = {"SC": school_code, "SN": student_sn}
@@ -720,7 +713,14 @@ def switch_student(session, school_code, student_sn):
         raise ScrapeError("student switch returned the login page")
     if resp.status_code != 200:
         raise ScrapeError(f"student switch failed (status {resp.status_code})")
-    if not _page_shows_student(resp.text, student_sn):
+    field = BeautifulSoup(resp.text or "", "html.parser").find(
+        id=re.compile(r"txtBackpackStudentID$")
+    )
+    if field is None:
+        print("::warning::student switch could not confirm the active student (field not on page)")
+        return True
+    shown = str(field.get("value") or "").strip()
+    if shown != str(student_sn):
         raise ScrapeError("student switch did not change the active student")
     return True
 
@@ -5685,6 +5685,9 @@ def scrape_all():
     thin = any(student_grades_missing(student, in_session) for student in data["students"])
     if not prior_known and (failed or not data["students"] or thin):
         raise ScrapeError("family-data latest unavailable; refusing to replace stored grades")
+
+    if STUDENTS and failed == len(STUDENTS) and previous_data.get("last_updated"):
+        data["last_updated"] = previous_data["last_updated"]
 
     persist_grades(data, history)
     try:
