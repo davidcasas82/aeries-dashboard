@@ -11,7 +11,7 @@ from pathlib import Path
 HTML = Path(__file__).resolve().parents[1].joinpath("index.html").read_text()
 PROGRESS_REDIRECT_HTML = Path(__file__).resolve().parents[1].joinpath("progress.html").read_text()
 FUNCS = [
-    "esc", "spark", "grade", "impacts", "moveBlock", "badges",
+    "esc", "metaLine", "spark", "grade", "impacts", "moveBlock", "badges",
     "renderKid", "renderClass", "selectedStudent", "progressMarkup", "tagsFor",
 ]
 

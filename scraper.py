@@ -5858,7 +5858,10 @@ def scrape_all():
                 failed += 1
                 failed_sns.add(str(student["sn"]))
                 if prior:
-                    data["students"].append(prior)
+                    kept = dict(prior)
+                    if not kept.get("last_scraped") and previous_data.get("last_updated"):
+                        kept["last_scraped"] = previous_data["last_updated"]
+                    data["students"].append(kept)
                 continue
 
             export = classroom_exports.get(i)
@@ -5892,6 +5895,7 @@ def scrape_all():
                 f"{len((history.get('students') or {}).get(str(student['sn']), {}).get('snapshots') or [])}"
             )
 
+            student_data["last_scraped"] = datetime.now(timezone.utc).isoformat()
             data["students"].append(student_data)
             fresh_scores.append((label, str(student["sn"]), student_data))
         except Exception as e:
@@ -5899,7 +5903,10 @@ def scrape_all():
             failed += 1
             failed_sns.add(str(student["sn"]))
             if prior:
-                data["students"].append(prior)
+                kept = dict(prior)
+                if not kept.get("last_scraped") and previous_data.get("last_updated"):
+                    kept["last_scraped"] = previous_data["last_updated"]
+                data["students"].append(kept)
 
     if not data["students"] and previous_data.get("students"):
         data["students"] = previous_data["students"]
