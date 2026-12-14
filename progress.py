@@ -81,11 +81,14 @@ def _series(snapshots, course):
             pct = float(row["pct"])
         except (TypeError, ValueError):
             continue
-        letter, rounded = shown_pair(pct, row.get("mark"))
+        mark = (row.get("mark") or "").strip()
+        if pct == 0 and not mark:
+            continue
+        letter, rounded = shown_pair(pct, mark)
         points.append({
             "date": day,
             "pct": pct,
-            "mark": row.get("mark") or "",
+            "mark": mark,
             "letter": letter,
             "rounded": rounded,
             "scores": row.get("scores") if isinstance(row.get("scores"), dict) else None,
@@ -446,13 +449,15 @@ def _weak_spots(class_meta):
         if not isinstance(category, dict) or category.get("perc") is None:
             continue
         counts = bool(category.get("counts"))
+        perc = category.get("perc")
         spots.append({
             "name": category.get("name") or "",
-            "percent": js_round(float(category["perc"])) if counts or category.get("perc") else None,
+            "percent": js_round(float(perc)) if perc is not None else None,
             "weight": category.get("weight_pct"),
             "counts": counts,
             "kind": category.get("kind") or "",
         })
+    spots.sort(key=lambda s: (s["percent"] is None, s["percent"] if s["percent"] is not None else 999, s["name"]))
     return spots
 
 
