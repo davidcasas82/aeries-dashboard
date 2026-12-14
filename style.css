@@ -793,6 +793,42 @@ svg.ico{
   color:var(--accent);
 }
 
+/* ── Help overview (where each student needs help) ── */
+.help-overview{display:grid;gap:var(--gap)}
+.help-two-col{display:grid;gap:var(--gap)}
+.help-delta{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  white-space:nowrap;
+}
+.help-delta.down{background:var(--missing-bg);color:var(--missing)}
+.help-delta.up{background:var(--grade-a-bg);color:var(--grade-a)}
+.help-miss-pill{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  background:var(--missing-bg);
+  color:var(--missing);
+  white-space:nowrap;
+}
+.help-topic-list{display:grid;margin:0 -.25rem}
+.help-topic-list li+li{border-top:1px solid var(--border)}
+.help-topic-row{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:.75rem;
+  align-items:center;
+  min-height:3.25rem;
+  padding:.45rem .25rem;
+}
+
 /* ── Inline Progress & history (Help tab) ── */
 .progress-stack{display:grid;gap:var(--gap)}
 .prog-summary{font-size:var(--fs-body);color:var(--text);line-height:1.45}
@@ -1306,6 +1342,7 @@ svg.ico{
   .chips{grid-template-columns:repeat(3,minmax(0,12rem))}
   .page-head,.attn,.classes,.notes,.keycard{order:0}
   .prog-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .help-two-col{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 /* ── Car / Large display >= 1700px ── */

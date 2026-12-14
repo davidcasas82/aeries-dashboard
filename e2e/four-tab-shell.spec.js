@@ -467,10 +467,23 @@ for (const vp of VIEWPORTS) {
     }
     await page.locator('#workSheetClose').click();
 
-    // Test Help tab -> ALL inline Progress features + scroll reset on class drill-in
+    // Test Help tab -> Slice 6 needs-help overview + ALL inline Progress features + scroll reset on class drill-in
     await page.locator('#tabNav [data-tab="help"]').click();
     await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
     await expect(page.getByText('Through Sun, Dec 13')).toBeVisible();
+    await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
+    // Summary counts match rendered Weakest classes, Missing, and Low-scored lists
+    await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('3');
+    await expect(page.locator('[data-help-stat="missing"] b')).toHaveText('1');
+    await expect(page.locator('[data-help-stat="low"] b')).toHaveText('2');
+    await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWeakTopicsList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWorkList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWorkCount')).toHaveText('3 items');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('La Comida');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('Unit 3: Energy');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('Linear Systems');
+    // Existing Progress features intact
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-trend .prog-axis').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-flag-tag', { hasText: 'Multi-week decline' })).toBeVisible();
@@ -478,12 +491,24 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.getByText('Earlier moves')).toBeVisible();
-    await page.locator('#settingsBtn').click();
-    await expect(page.locator('#settingsOverlay')).toBeVisible();
-    await page.locator('#settingsClose').click();
+    await expect(page.locator('.year-bar-track')).toBeVisible();
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
     }
+    if (process.env.CAPTURE_ARTIFACTS === '1') {
+      fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice6-help-${vp.name}.png`), fullPage: false });
+    }
+    // Tapping a missing/low-scored work item opens Assignment sheet
+    await page.locator('#helpWorkList .help-work-row', { hasText: 'Vocab Quiz 1' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetTitle')).toHaveText('Vocab Quiz 1');
+    await page.locator('#workSheetClose').click();
+
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#settingsOverlay')).toBeVisible();
+    await page.locator('#settingsClose').click();
 
     // Scroll down then drill into Physics class progress view -> scroll resets to top
     await page.evaluate(() => { document.getElementById('scrollArea').scrollTop = 260; });
