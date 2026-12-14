@@ -1603,10 +1603,10 @@ def parse_assignment_rows(soup):
             points_possible == 0
             and points_earned is not None
         )
-        row_classes = " ".join(row.get("class") or [])
         aeries_missing = bool(
             _MISSING_MARK_RE.search(score_display or "")
-            or re.search(r"MissingAssignment", row_classes)
+            or _has_missing_assignment_class(row)
+            or any(_has_missing_assignment_class(el) for el in row.find_all(True))
         )
 
         assignment = {
@@ -1641,6 +1641,12 @@ _SCORE_STATUS_RE = re.compile(
 )
 # Aeries may render a per-assignment missing marker in the Score cell ("MI" / "Missing").
 _MISSING_MARK_RE = re.compile(r"\b(MI|Missing)\b", re.IGNORECASE)
+
+
+def _has_missing_assignment_class(el):
+    return "MissingAssignment" in (el.get("class") or [])
+
+
 # Past-due, unscored, not flagged missing for this long is worth a question to the teacher.
 STALE_AWAITING_DAYS = 10
 _TOTAL_ROW_RE = re.compile(r"^(total|overall|grand total)\b", re.IGNORECASE)
@@ -2508,7 +2514,7 @@ def parse_class_summary(raw_data):
 
     classes = []
     for course in raw_data:
-        classes.append({
+        row = {
             "period": course.get("Period"),
             "course_name": course.get("CourseName", ""),
             "teacher": course.get("TeacherName", ""),
@@ -2520,7 +2526,9 @@ def parse_class_summary(raw_data):
             "trend": course.get("Trend", ""),
             "room": course.get("RoomNumber", ""),
             "school_name": course.get("SchoolName", ""),
-        })
+        }
+        row["missing_count"] = aeries_missing_count(row)
+        classes.append(row)
     return dedupe_class_summary_rows(classes)
 
 
@@ -4038,16 +4046,20 @@ def attach_ui_trend_fields(student_data, history_context, aeries_series_by_class
 
 
 def aeries_missing_count(class_meta):
-    """Portal missing badge — not the same as 'ungraded and past due'."""
     try:
         n = int((class_meta or {}).get("missing_count") or 0)
     except (TypeError, ValueError):
         n = 0
     html = str((class_meta or {}).get("missing_assignments") or "")
-    if re.search(r'class="MissingAssignment"', html):
-        m = re.search(r">(\d+)<", html)
-        if m:
-            n = max(n, int(m.group(1)))
+    if "MissingAssignment" not in html:
+        return n
+    soup = BeautifulSoup(html, "html.parser")
+    for el in soup.find_all(True):
+        if not _has_missing_assignment_class(el):
+            continue
+        match = re.search(r"\d+", el.get_text(" ", strip=True))
+        if match:
+            n = max(n, int(match.group(0)))
     return n
 
 

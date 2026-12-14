@@ -101,8 +101,6 @@ def _gradebook_row(number, title, due, score_html, row_class="assignment-info"):
 
 
 class MissingCountPublishTests(unittest.TestCase):
-    """A class link that reads 4, and rows Aeries marked, stay missing after publish."""
-
     maxDiff = None
 
     def test_link_count_and_row_flag_reach_glance(self):
