@@ -106,10 +106,10 @@ class LabelsAndTokensTests(unittest.TestCase):
         self.assertNotIn("#1f5c52", html)
         self.assertIn('<link rel="stylesheet" href="style.css">', html)
 
-        # Base font size >= 17px phone, 18px laptop, 22px car
+        # Base font size 18px phone (>=17px floor), 18px laptop, 22px car
         style_css = (REPO / "style.css").read_text(encoding="utf-8")
-        self.assertIn("html{font-size:17px", style_css)
-        self.assertIn("html{font-size:18px}", style_css)
+        self.assertIn("html{font-size:18px", style_css)
+        self.assertIn("max(.9445rem, 17px)", style_css)
         self.assertIn("html{font-size:22px}", style_css)
 
     def test_dead_pre_glance_code_removed(self):
@@ -118,6 +118,8 @@ class LabelsAndTokensTests(unittest.TestCase):
             "function renderClassFeed(",
             "function renderClassPanel(",
             "function renderAssignmentList(",
+            "function renderStudent(",
+            "function renderGlance(",
             "function setupTonightSticky(",
             "function setupClassCards(",
             'id="tonightSticky"',

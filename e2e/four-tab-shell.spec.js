@@ -87,15 +87,15 @@ const SYNTHETIC_LATEST = {
             missing: [{ name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15 }],
             awaiting_count: 0, awaiting: [],
             upcoming: [
-              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50 },
-              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25 },
+              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50, category: 'Quizzes', classroom: { topic: 'Unit 4: Forces' } },
+              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25, category: 'Labs' },
             ],
-            recent: [{ name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes' }],
+            recent: [{ name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } }],
             assignments: [
-              { name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15 },
-              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50 },
-              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25 },
-              { name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes' },
+              { name: 'Problem Set 4.2', description: 'Problem Set 4.2', due_date: '12/11/2026', aeries_missing: true, points_possible: 15, category: 'Homework' },
+              { name: 'Unit 4 Quiz', description: 'Unit 4 Quiz', due_date: '12/15/2026', points_possible: 50, category: 'Quizzes', classroom: { topic: 'Unit 4: Forces' } },
+              { name: 'Kinematics Lab', description: 'Kinematics Lab', due_date: '12/19/2026', points_possible: 25, category: 'Labs' },
+              { name: 'Quiz 3', description: 'Quiz 3', due_date: '12/08/2026', points_earned: 31, points_possible: 50, percentage: 62, category: 'Quizzes', classroom: { topic: 'Unit 3: Energy' } },
             ],
           },
           {
@@ -292,7 +292,7 @@ async function assertMinFontSize(page, minPx) {
 }
 
 const VIEWPORTS = [
-  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 17, desktop: false },
+  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 18, desktop: false },
   { name: 'laptop-1440x900', width: 1440, height: 900, expectedFont: 18, desktop: true },
   { name: 'car-1920x1200', width: 1920, height: 1200, expectedFont: 22, desktop: true },
 ];
@@ -358,7 +358,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#settingsOverlay')).toBeHidden();
 
     if (!vp.desktop) {
-      await assertMinFontSize(page, 16);
+      await assertMinFontSize(page, 17);
       // Verify nothing in the first phone Home screen's Needs attention card sits under #tabNav
       const overlap = await page.evaluate(() => {
         const navTop = document.getElementById('tabNav').getBoundingClientRect().top;
@@ -372,39 +372,70 @@ for (const vp of VIEWPORTS) {
       expect(overlap.btnBottom, "'See everything upcoming' should sit above #tabNav").toBeLessThanOrEqual(overlap.navTop + 1);
     }
 
+    const homeDue7Count = Number(await page.locator('.chip.c-due b').textContent());
+
     if (process.env.CAPTURE_ARTIFACTS === '1') {
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice3-home-${vp.name}.png`), fullPage: false });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice4-home-${vp.name}.png`), fullPage: false });
     }
 
-    // Test Upcoming tab: badge count === 'All' list count, plain subtitle, sorted by due date
+    // Class sheet -> Grade history on subrow, tapping assignment opens Assignment sheet with back button
+    await page.locator('.class-card', { hasText: 'Physics' }).click();
+    await expect(page.locator('#glanceDrawer')).toHaveClass(/open/);
+    await expect(page.locator('.glance-drawer-subrow #glanceHistory')).toBeVisible();
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice4-class-sheet-phone-390x844.png'), fullPage: false });
+    }
+    await page.locator('#glanceWorkList .glance-work-btn', { hasText: 'Quiz 3' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetBack')).toContainText('Physics');
+    await expect(page.locator('#workSheetBody')).toContainText('down 3.0 pts');
+    await expect(page.locator('#workSheetBody')).toContainText('Quizzes · 40% of grade');
+    await expect(page.locator('#workSheetBody')).toContainText('Unit 3: Energy');
+    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice4-assignment-sheet-phone-390x844.png'), fullPage: false });
+    }
+    await page.locator('#workSheetClose').click();
+    await expect(page.locator('#workSheet')).not.toHaveClass(/open/);
+
+    // Test Upcoming tab: shared 7-day window, due dates up front, small weight pills, badge === 'All'
     const badgeCount = Number(await page.locator('#upcomingBadge').textContent());
     await page.locator('#tabNav [data-tab="upcoming"]').click();
     await expect(page.getByRole('heading', { name: 'Upcoming' })).toBeVisible();
     await expect(page.getByText('Everything due this year')).toBeVisible();
-    await expect(page.getByText('Problem Set 4.2')).toBeVisible();
+    await expect(page.locator('.ai-due-front').first()).toBeVisible();
+    await expect(page.locator('.weight-pill').first()).toBeVisible();
     await expect(page.locator('.pill-btn[data-up-filter="all"]')).toHaveText(`All (${badgeCount})`);
+    await expect(page.locator('.pill-btn[data-up-filter="due"]')).toHaveText(`Due in 7 days (${homeDue7Count})`);
     await expect(page.locator('#mainContent .attn-item')).toHaveCount(badgeCount);
     if (!vp.desktop) {
-      await assertMinFontSize(page, 16);
+      await assertMinFontSize(page, 17);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-upcoming-phone-390x844.png'), fullPage: false });
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice4-upcoming-phone-390x844.png'), fullPage: false });
     }
+    // Tap an Upcoming assignment -> opens Assignment sheet
+    await page.locator('#mainContent .attn-item', { hasText: 'Unit 4 Quiz' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetTitle')).toHaveText('Unit 4 Quiz');
+    await expect(page.locator('#workSheetBody')).toContainText('Unit 4: Forces');
+    await page.locator('#workSheetClose').click();
 
-    // Test Done tab: horizontal single-row class filter pills
+    // Test Done tab: horizontal single-row class filter pills, tap Quiz 3 -> Assignment sheet with grade impact
     await page.locator('#tabNav [data-tab="done"]').click();
     await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
     await expect(page.locator('.filter-row.scroll-row')).toBeVisible();
-    await expect(page.getByText('Quiz 3')).toBeVisible();
+    await page.locator('#mainContent .attn-item', { hasText: 'Quiz 3' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetBody')).toContainText('Moved grade');
+    await page.locator('#workSheetClose').click();
     if (!vp.desktop) {
-      await assertMinFontSize(page, 16);
-    }
-    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-done-phone-390x844.png'), fullPage: false });
+      await assertMinFontSize(page, 17);
     }
 
-    // Test Help tab -> ALL inline Progress features + human date + sparkline points/labels
+    // Test Help tab -> ALL inline Progress features + scroll reset on class drill-in
     await page.locator('#tabNav [data-tab="help"]').click();
     await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
     await expect(page.getByText('Through Sun, Dec 13')).toBeVisible();
@@ -415,21 +446,19 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.getByText('Earlier moves')).toBeVisible();
-    // Settings drawer still reachable from Help tab
     await page.locator('#settingsBtn').click();
     await expect(page.locator('#settingsOverlay')).toBeVisible();
     await page.locator('#settingsClose').click();
     if (!vp.desktop) {
-      await assertMinFontSize(page, 16);
+      await assertMinFontSize(page, 17);
     }
 
-    if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
-      await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-help-progress-phone-390x844.png'), fullPage: false });
-    }
-
-    // Drill into Physics class progress view
+    // Scroll down then drill into Physics class progress view -> scroll resets to top
+    await page.evaluate(() => { document.getElementById('scrollArea').scrollTop = 260; });
     await page.locator('#inlineProgress [data-prog-course="Physics"]').click();
     await expect(page.getByText('Move timeline')).toBeVisible();
+    const scrollAfterDrill = await page.evaluate(() => document.getElementById('scrollArea').scrollTop);
+    expect(scrollAfterDrill).toBe(0);
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
 
     expect(errors).toEqual([]);
@@ -494,8 +523,9 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
 
   await expect(page.locator('#statusLine')).toHaveClass(/very-stale/);
   await expect(page.locator('#statusText')).toContainText('Not updated since');
+  await expect(page.locator('#statusText')).toContainText(/\d{1,2}:\d{2}\s*[AP]M\s*PT/);
   await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
-  await assertMinFontSize(page, 16);
+  await assertMinFontSize(page, 17);
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {
     fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
@@ -522,7 +552,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await expect(page.getByText(/Grades resume after first day/)).toBeVisible();
   await expect(page.locator('.attn')).toHaveCount(0);
   await expect(page.locator('#statusText')).not.toContainText('Summer break · Summer');
-  await assertMinFontSize(page, 16);
+  await assertMinFontSize(page, 17);
 
   if (process.env.CAPTURE_ARTIFACTS === '1') {
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'slice3-summer-phone-390x844.png'), fullPage: false });
