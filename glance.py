@@ -26,8 +26,11 @@ from __future__ import annotations
 import math
 import re
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from classroom import TURNED_IN_STATES, teacher_card_body
+
+PACIFIC = ZoneInfo("America/Los_Angeles")
 
 BAND_LIMIT = 4
 DUE_SOON_SCHOOL_DAYS = 5
@@ -353,7 +356,7 @@ def pick_forecast(view_classes, today):
     teacher_when = f"teacher, {_month_day(posted)}" if posted else "teacher"
     label = due_when_label(when, today_d)
     return {
-        "id": f"forecast-{cls.get('period') or 'x'}",
+        "id": f"forecast-{cls.get('period') if cls.get('period') is not None else 'x'}",
         "kind": "forecast",
         "icon": "Q",
         "label": label,
@@ -429,12 +432,14 @@ def _pct_grade_class(n):
 
 def _grade_class(cls, mark=""):
     """Same A/B/C/D/F bands as the pre-glance dashboard getGradeClass."""
-    if (mark or "").strip() in ("", "—") and not (cls or {}).get("percent"):
-        return "grade-none"
     raw = (cls or {}).get("percent")
     try:
         n = None if raw in (None, "") else float(raw)
     except (TypeError, ValueError):
+        return "grade-none"
+    if (cls or {}).get("phantom_zero"):
+        return "grade-none"
+    if (mark or "").strip() in ("", "—") and n in (None, 0):
         return "grade-none"
     return _pct_grade_class(n)
 
@@ -1389,7 +1394,7 @@ def standing_cards(view_classes, last_checked="", today=None):
         line = count_line(counts)
         header = count_line(counts, show_zero_missing=bool(work))
         cards.append({
-            "id": f"standing-{cls.get('period') or name}",
+            "id": _standing_id(cls),
             "kind": "standing",
             "course": name,
             "period": cls.get("period"),
@@ -1421,6 +1426,8 @@ def _last_checked_label(iso):
     except ValueError:
         d = _parse_posted(raw)
         return _month_day(d) if d else ""
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(PACIFIC)
     return dt.strftime("%b %-d")
 
 

@@ -1024,11 +1024,14 @@ def _trim_drive_index(block, today):
 
 
 def _trim_old_unmatched_items(block, today, older_than=OLD_ITEM_DAYS):
-    """Old Classroom items with no Aeries row are the long tail; the window logic never shows them."""
+    """Old Classroom assignment items with no Aeries row are the long tail; keep materials and announcements."""
     today_d = today.date() if hasattr(today, "date") else today
     for course in block.get("courses") or []:
         kept = []
         for item in course.get("items") or []:
+            if item.get("type") in ("material", "announcement"):
+                kept.append(item)
+                continue
             anchor = _item_anchor_day(item)
             old = anchor is not None and (today_d - anchor).days > older_than
             if old and not item.get("aeries_match"):

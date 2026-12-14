@@ -972,11 +972,7 @@ def refresh_attendance_only():
             print(f"    WARNING: attendance failed for {label} ({e})")
             continue
         if att:
-            print(
-                f"    year={att.get('year')} absences={att.get('absences')} "
-                f"tardies={att.get('tardies')} present={att.get('days_present')}/"
-                f"{att.get('days_enrolled')}"
-            )
+            print(f"    attendance parsed (year={att.get('year')})")
             if sn in by_sn:
                 by_sn[sn]["attendance"] = att
             else:
@@ -1027,7 +1023,8 @@ def probe_attendance():
         switch_student(session, student["school_code"], student["sn"])
         for path in paths:
             resp = session.get(f"{BASE_URL}{path}", allow_redirects=True, timeout=60)
-            print(f"\n-- {path} status={resp.status_code} final={resp.url} len={len(resp.text)}")
+            safe_url = redact_probe_text(resp.url, student)
+            print(f"\n-- {path} status={resp.status_code} final={safe_url} len={len(resp.text)}")
             if "LoginParent" in resp.url or "NotFound" in resp.url or "Error" in resp.url:
                 print("  skip (login/error)")
                 continue
@@ -1045,7 +1042,10 @@ def probe_attendance():
                 label = a.get_text(" ", strip=True)
                 href = a["href"]
                 if re.search(r"attend", href + " " + label, re.I) and label:
-                    print(f"  link: {redact_probe_text(label[:60], student)!r} -> {href[:90]}")
+                    print(
+                        f"  link: {redact_probe_text(label[:60], student)!r} -> "
+                        f"{redact_probe_text(href[:90], student)}"
+                    )
             # Title attributes / legends often hold totals
             for el in soup.find_all(attrs={"title": True})[:30]:
                 t = el.get("title") or ""
@@ -1059,13 +1059,21 @@ def probe_attendance():
                     if snippet:
                         print(f"  node {cid[:60]!r}: {redact_probe_text(snippet, student)!r}")
             parsed = parse_attendance_html(html)
-            print("--- parsed ---")
-            print(json.dumps(parsed, indent=2))
+            print("--- parsed (redacted keys only) ---")
+            parsed_summary = {
+                k: ("present" if v is not None else None)
+                for k, v in (parsed or {}).items()
+            } if isinstance(parsed, dict) else None
+            print(json.dumps(parsed_summary, indent=2))
             # Save a redacted length marker for calendar codes
             codes = re.findall(r'\bclass="[^"]*absent[^"]*"', html, re.I)
             print(f"  class*=absent attrs: {len(codes)}")
             codes2 = re.findall(r"title=\"[^\"]{0,80}\"", html)
-            interesting = [c for c in codes2 if re.search(r"absent|tardy|code", c, re.I)]
+            interesting = [
+                redact_probe_text(c, student)
+                for c in codes2
+                if re.search(r"absent|tardy|code", c, re.I)
+            ]
             print(f"  interesting titles: {interesting[:15]}")
 
 
@@ -2618,13 +2626,13 @@ def parse_trend_html(trend_html):
         return None
 
     direction = "same"
-    for cls, label in (
+    for label, css_class in (
         ("up", "gradebook-trend-up"),
         ("down", "gradebook-trend-down"),
         ("same", "gradebook-trend-same"),
     ):
-        if cls in trend_html:
-            direction = label.replace("gradebook-trend-", "")
+        if re.search(rf"(?<![\w-]){re.escape(css_class)}(?![\w-])", trend_html, re.IGNORECASE):
+            direction = label
             break
 
     title_match = re.search(r'title="([^"]+)"', trend_html)
@@ -5509,10 +5517,7 @@ def scrape_all():
             print("  Fetching attendance...")
             attendance = fetch_attendance(session)
             if attendance and not attendance.get("parse_failed"):
-                print(
-                    f"  Attendance: absences={attendance.get('absences')} "
-                    f"tardies={attendance.get('tardies')}"
-                )
+                print("  Attendance: parsed")
             elif attendance and attendance.get("parse_failed"):
                 print("  Attendance: page OK, counts not parsed yet")
             else:
