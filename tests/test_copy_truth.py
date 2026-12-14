@@ -68,7 +68,7 @@ class DueLabelTests(unittest.TestCase):
         self.assertEqual(scraper.assignment_due_state(a, TODAY, kind="pending"), "pending")
         self.assertEqual(
             scraper.assignment_due_label(a, TODAY, kind="pending"),
-            "awaiting score · was due Wed Aug 19",
+            "Waiting on a grade · was due Wed Aug 19",
         )
 
     def test_format_assignment_entry_includes_due_label_and_state(self):
@@ -233,7 +233,7 @@ class ClassworkIsNotHomeworkTests(unittest.TestCase):
         self.assertFalse(a["counts_toward_grade"])
         entry = scraper.format_assignment_entry(a, TODAY, "pending")
         self.assertTrue(entry.get("turned_in"))
-        self.assertEqual(entry["due_label"], "awaiting score · was due Wed Aug 19")
+        self.assertEqual(entry["due_label"], "Turned in · waiting on a grade")
 
     def test_mi_marker_is_missing_even_when_count_says_zero(self):
         # ClassSummary can lag the gradebook; a per-row "MI" is authoritative.

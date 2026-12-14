@@ -319,7 +319,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         self.assertEqual(scored["when"], "Due Saturday, Sep 12")
         names = [w["name"] for w in bio["drawer"]["work"]]
         self.assertLess(names.index("Microscope sketch"), names.index("Cell lab"))
-        self.assertEqual(bio["count_line"], "1 past due · 1 turned in")
+        self.assertEqual(bio["count_line"], "1 waiting on a grade · 1 turned in")
         self.assertNotIn("coming up", bio["count_line"])
 
     def test_due_today_tomorrow_and_turned_in_date(self):
@@ -407,7 +407,7 @@ class ClassWorkDrawerTests(unittest.TestCase):
         )
         self.assertEqual(by_name["Aeries handed in"]["bucket"], "turned_in")
         self.assertEqual(by_name["Still out"]["when"], "4 days late · was due Thursday, Sep 10")
-        self.assertEqual(by_name["Still out"]["status"], "missing")
+        self.assertEqual(by_name["Still out"]["status"], "Missing")
         self.assertEqual(by_name["Still out"]["bucket"], "missing")
         names = [w["name"] for w in alg["drawer"]["work"]]
         self.assertEqual(names[0], "Still out")
@@ -484,9 +484,9 @@ class ClassWorkDrawerTests(unittest.TestCase):
         self.assertEqual(by_name["Done notes"]["bucket"], "turned_in")
         names = [w["name"] for w in alg["drawer"]["work"]]
         self.assertEqual(names, ["Late packet", "Still out", "Due today", "Done notes"])
-        self.assertEqual(alg["count_line"], "1 past due · 1 missing · 1 coming up · 1 turned in")
+        self.assertEqual(alg["count_line"], "1 waiting on a grade · 1 missing · 1 coming up · 1 turned in")
         self.assertNotIn("coming up", by_name["Late packet"]["when"].lower())
-        self.assertEqual(alg["drawer"]["kicker"], "1 past due · 1 missing · 1 coming up · 1 turned in")
+        self.assertEqual(alg["drawer"]["kicker"], "1 waiting on a grade · 1 missing · 1 coming up · 1 turned in")
 
 
 def _work(description, category, due="09/10/2026", earned=8, possible=10):
@@ -912,7 +912,7 @@ class TonightSplitTests(unittest.TestCase):
         self.assertEqual(
             g["look_next"],
             [
-                "Algebra 2 has 1 past due.",
+                "Algebra 2 has 1 waiting on a grade.",
                 "Algebra 2 has 1 due Oct 2.",
                 "Algebra 2 has 1 turned in, no score yet.",
             ],
@@ -1030,7 +1030,7 @@ class TonightSplitTests(unittest.TestCase):
         }]
         g = glance.build_glance(classes, datetime(2026, 9, 21))
         self.assertEqual(g.get("facts") or [], [])
-        self.assertEqual(g["look_next"], ["English has 2 past due."])
+        self.assertEqual(g["look_next"], ["English has 2 waiting on a grade."])
         self.assertNotIn("Essay", json.dumps(g["look_next"]))
         self.assertNotIn("Draft", json.dumps(g["look_next"]))
         home = json.dumps({
@@ -1124,11 +1124,11 @@ class DueSoonTests(unittest.TestCase):
         }]
         g = glance.build_glance(classes, TUESDAY)
         self.assertEqual([i["title"] for i in g["tonight"]["items"]], [])
-        self.assertEqual(g["look_next"], ["Biology has 1 past due."])
+        self.assertEqual(g["look_next"], ["Biology has 1 waiting on a grade."])
         self.assertNotIn("Old lab", json.dumps(g["look_next"]))
         bio = next(c for c in g["standing"] if c["course"] == "Biology")
         self.assertEqual(bio["counts"]["past_due"], 1)
-        self.assertIn("past due", bio["count_line"])
+        self.assertIn("waiting on a grade", bio["count_line"])
 
     def test_pe_questionnaire_due_today_not_turned_in_is_present(self):
         classes = [{
@@ -1386,7 +1386,7 @@ class LookNextHintTests(unittest.TestCase):
         lines = g["look_next"]
         self.assertEqual(g["tonight"]["items"], [])
         self.assertEqual(lines, [
-            "Alg ll Bus Mang has 3 past due.",
+            "Alg ll Bus Mang has 3 waiting on a grade.",
             "US Hist Media has 2 due Oct 2.",
             "US Hist Media has 1 due Oct 9.",
         ])
@@ -1404,7 +1404,7 @@ class LookNextHintTests(unittest.TestCase):
         self.assertIn("1.4b Solve Angles of Triangles", due_titles)
         self.assertNotIn("1.4a Prove Triangle Sum Theorem", due_titles)
         self.assertEqual(lines, [
-            "Tech of Biology has 5 past due.",
+            "Tech of Biology has 5 waiting on a grade.",
             "Engineering Geo has 1 turned in, no score yet.",
         ])
         _assert_no_assignment_titles(self, lines, classes)

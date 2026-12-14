@@ -10,16 +10,21 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
         :root {
-            /* Light “Insights” theme — warm cream + teal */
+            /* Unified design tokens — swap this block to change the entire look */
+            /* Colors: surfaces & ink */
             --bg: #f4f1ea;
             --surface: #faf8f4;
             --surface-2: #ffffff;
+            --surface-card: rgba(255, 253, 250, 0.93);
+            --surface-topbar: rgba(244, 241, 234, 0.9);
             --border: rgba(40, 40, 35, 0.08);
             --border-strong: rgba(40, 40, 35, 0.12);
+            --border-card: rgba(111, 128, 118, 0.2);
             --text: #1c1c1a;
             --text-2: #5c5c56;
-            /* Secondary colors are tuned to clear 4.5:1 on the cream surfaces */
             --text-3: #6d6d66;
+
+            /* Colors: brand & semantic */
             --teal: #1f5c52;
             --teal-mid: #2f7566;
             --teal-soft: #c8e6df;
@@ -31,26 +36,90 @@
             --red: #b04a2e;
             --red-soft: rgba(196, 92, 62, 0.12);
             --blue: #2f7566;
+
+            /* Colors: glance surface & semantic tokens */
+            --g-ink: #1d2420;
+            --g-muted: #617069;
+            --g-faint: #87938d;
+            --g-paper: #fffdfa;
+            --g-paper-soft: #f7f5f0;
+            --g-line: #dfe3dc;
+            --g-forest: #155c4b;
+            --g-forest-dark: #0d473a;
+            --g-forest-soft: #e5f2ec;
+            --g-blue: #2b5f80;
+            --g-blue-soft: #e8f1f6;
+            --g-amber: #9a6817;
+            --g-amber-soft: #f8efd9;
+            --g-red: #9c483b;
+            --g-red-soft: #fae9e5;
+            --g-alert: #9b3b2d;
+
+            /* Radii */
+            --radius: 16px;
+            --radius-sm: 12px;
+            --radius-card: 20px;
+            --radius-pill: 999px;
+            --radius-btn: 12px;
+
+            /* Shadows */
             --shadow-sm: 0 1px 2px rgba(40, 40, 35, 0.04);
             --shadow-card: 0 1px 2px rgba(40, 40, 35, 0.04), 0 8px 24px rgba(40, 40, 35, 0.05);
             --shadow-raised: 0 4px 20px rgba(40, 40, 35, 0.08);
-            --touch-min: 56px;
-            /* Fallback only — script measures the rendered header and overrides this */
+            --g-shadow: 0 14px 36px rgba(35, 47, 40, 0.08), 0 2px 6px rgba(35, 47, 40, 0.04);
+
+            /* Buttons & interactive controls */
+            --btn-bg: var(--surface-2);
+            --btn-bg-hover: var(--g-paper-soft);
+            --btn-border: var(--border-strong);
+            --btn-text: var(--text);
+            --btn-primary-bg: var(--teal);
+            --btn-primary-text: #ffffff;
+            --btn-active-bg: var(--g-forest);
+            --btn-active-text: #ffffff;
+            --touch-min: 48px;
+
+            /* Layout */
             --top-bar-h: 74px;
-            --radius: 16px;
-            --radius-sm: 12px;
             --content-max: min(1680px, calc(100vw - 20px));
             --row-pad-y: 16px;
             --row-pad-x: 18px;
-            --fs-body: 20px;
+
+            /* Unified type scale: body text is always >= 17px */
+            --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+            --fs-body: 18px;
             --fs-title: 26px;
             --fs-headline: clamp(26px, 3.2vw, 36px);
-            --fs-class: 22px;
+            --fs-h2: 24px;
+            --fs-sub: 17px;
+            --fs-class: 21px;
+            --fs-course: 18px;
             --fs-grade: 28px;
+            --fs-mark: 44px;
+            --fs-pct: 19px;
             --fs-snap: 18px;
-            --fs-meta: 16px;
+            --fs-action: 19px;
+            --fs-work: 19px;
+            --fs-score: 18px;
+            --fs-meta: 17px;
             --fs-small: 15px;
-            --fs-label: 13px;
+            --fs-label: 14px;
+            --fs-quiet: 14px;
+            --g-fs-h2: var(--fs-h2);
+            --g-fs-sub: var(--fs-sub);
+            --g-fs-note: var(--fs-quiet);
+            --g-fs-course: var(--fs-course);
+            --g-fs-mark: var(--fs-mark);
+            --g-fs-pct: var(--fs-pct);
+            --g-fs-trend: var(--fs-small);
+            --g-fs-meta: var(--fs-meta);
+            --g-fs-action: var(--fs-action);
+            --g-fs-label: var(--fs-label);
+            --g-fs-class: var(--fs-meta);
+            --g-fs-drawer: 30px;
+            --g-fs-work: var(--fs-work);
+            --g-fs-score: var(--fs-score);
+            --g-fs-when: var(--fs-meta);
         }
 
         html {
@@ -365,51 +434,6 @@
             .last-updated { grid-column: 1 / -1; grid-row: 3; }
         }
 
-        /* ── Sticky tonight ── */
-        .tonight-sticky {
-            position: sticky;
-            top: var(--top-bar-h);
-            z-index: 90;
-            display: none;
-            align-items: center;
-            gap: 10px;
-            margin: 0 auto;
-            max-width: var(--content-max);
-            width: var(--content-max);
-            padding: 10px 16px;
-            background: rgba(250, 248, 244, 0.95);
-            border: 1px solid rgba(166, 124, 26, 0.22);
-            border-top: none;
-            border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            box-shadow: var(--shadow-sm);
-            cursor: pointer;
-            text-align: left;
-            color: inherit;
-            font: inherit;
-        }
-
-        .tonight-sticky.visible { display: flex; }
-
-        .tonight-sticky-label {
-            font-size: var(--fs-label);
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--amber);
-            flex-shrink: 0;
-        }
-
-        .tonight-sticky-text {
-            font-size: var(--fs-meta);
-            font-weight: 550;
-            color: var(--text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
         /* ── Main ── */
         .main-content {
             max-width: var(--content-max);
@@ -421,648 +445,14 @@
         .dashboard { display: none; }
         .dashboard.active { display: block; }
 
-        /* ── Feed ── */
-        .feed-header {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 8px;
-            margin-bottom: 8px;
-            padding: 0 2px;
-        }
-
-        .feed-header h2 {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--text-3);
-        }
-
-        .feed-header .count {
-            font-size: var(--fs-small);
-            color: var(--text-3);
-            font-weight: 500;
-        }
-
-        .class-feed {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .class-row {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            overflow: hidden;
-            box-shadow: var(--shadow-card);
-            transition: border-color 0.12s, box-shadow 0.12s;
-        }
-
-        .class-row.expanded {
-            border-color: var(--border-strong);
-            box-shadow: var(--shadow-raised);
-        }
-
-        .class-row-btn {
-            display: grid;
-            grid-template-columns: 4px 1fr auto;
-            gap: 0 14px;
-            width: 100%;
-            min-height: 88px;
-            padding: var(--row-pad-y) var(--row-pad-x) var(--row-pad-y) 0;
-            border: none;
-            background: none;
-            cursor: pointer;
-            text-align: left;
-            color: inherit;
-            font: inherit;
-            align-items: stretch;
-        }
-
-        .class-row-btn:hover { background: rgba(31, 92, 82, 0.03); }
-        .class-row-btn:active { background: rgba(31, 92, 82, 0.05); }
-
-        .class-row.expanded .class-row-btn {
-            background: var(--surface-2);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .row-chevron {
-            width: 24px;
-            height: 24px;
-            margin-left: 6px;
-            color: var(--text-3);
-            flex-shrink: 0;
-            transition: transform 0.15s ease;
-            align-self: center;
-        }
-
-        .class-row.expanded .row-chevron {
-            transform: rotate(180deg);
-            color: var(--text-2);
-        }
-
-        .row-trail-wrap {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .urgency-bar {
-            width: 4px;
-            border-radius: 0 2px 2px 0;
-            background: transparent;
-            align-self: stretch;
-            min-height: 100%;
-        }
-
-        .urgency-critical .urgency-bar { background: var(--red); }
-        .urgency-watch .urgency-bar { background: var(--amber); }
-        .urgency-strong .urgency-bar { background: var(--teal); }
-        .urgency-ok .urgency-bar { background: rgba(40, 40, 35, 0.12); }
-
-        .row-main {
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 3px;
-            padding: 2px 0;
-        }
-
-        .row-title {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 4px 7px;
-            min-width: 0;
-        }
-
-        .row-period {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            color: var(--text-3);
-            font-variant-numeric: tabular-nums;
-            flex-shrink: 0;
-        }
-
-        .row-name {
-            font-size: var(--fs-class);
-            font-weight: 650;
-            color: var(--text);
-            letter-spacing: -0.2px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .row-missing,
-        .row-awaiting {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            color: var(--red);
-            background: var(--red-soft);
-            padding: 3px 9px;
-            border-radius: 999px;
-            flex-shrink: 0;
-            white-space: nowrap;
-        }
-
-        /* Awaiting score is quiet gray; it turns amber only when something has sat unscored for weeks. */
-        .row-awaiting {
-            color: var(--text-2);
-            background: rgba(40, 40, 35, 0.07);
-        }
-
-        .row-awaiting.stale {
-            color: var(--amber);
-            background: var(--amber-soft);
-        }
-
-        .row-meta {
-            font-size: var(--fs-snap);
-            color: var(--text-2);
-            line-height: 1.35;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-
-        .row-meta.critical { color: var(--red); }
-        .row-meta.watch { color: var(--amber); }
-
-        .row-trail {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            justify-content: center;
-            gap: 3px;
-            flex-shrink: 0;
-            min-width: 72px;
-        }
-
-        .row-grade {
-            display: flex;
-            align-items: baseline;
-            gap: 5px;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .row-grade .letter {
-            font-size: var(--fs-grade);
-            font-weight: 700;
-            line-height: 1;
-            letter-spacing: -0.3px;
-        }
-
-        .row-grade .pct {
-            font-size: var(--fs-meta);
-            font-weight: 550;
-            color: var(--text-3);
-        }
-
         .grade-a { color: var(--teal); }
         .grade-b { color: var(--green); }
         .grade-c { color: var(--amber); }
         .grade-d, .grade-f { color: var(--red); }
         .grade-none { color: var(--text-3); }
 
-        .stat-tile .stat-value.grade-a { color: var(--teal); }
-        .stat-tile .stat-value.grade-b { color: var(--green); }
-        .stat-tile .stat-value.grade-c { color: var(--amber); }
-        .stat-tile .stat-value.grade-d,
-        .stat-tile .stat-value.grade-f { color: var(--red); }
-
-        .row-trend {
-            display: flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .row-trend .micro-spark {
-            display: block;
-            width: 44px;
-            height: 16px;
-            flex-shrink: 0;
-        }
-
-        .row-delta {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            font-variant-numeric: tabular-nums;
-            color: var(--text-3);
-        }
-
-        .row-delta.up { color: var(--teal); }
-        .row-delta.down { color: var(--red); }
-
-        /* ── Expanded class panel (self-contained) ── */
-        .class-row-detail {
-            display: none;
-        }
-
-        .class-row.expanded .class-row-detail {
-            display: block;
-            background: linear-gradient(180deg, rgba(244, 241, 234, 0.65), var(--bg));
-            padding: 12px;
-        }
-
-        .class-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .panel-stats {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-        }
-
-        @media (max-width: 520px) {
-            .panel-stats {
-                grid-template-columns: repeat(2, 1fr);
-            }
-        }
-
-        .stat-tile {
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            padding: 12px 12px 10px;
-            min-width: 0;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .stat-tile .stat-label {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--text-3);
-            margin-bottom: 4px;
-        }
-
-        .stat-tile .stat-value {
-            font-size: var(--fs-grade);
-            font-weight: 700;
-            letter-spacing: -0.3px;
-            font-variant-numeric: tabular-nums;
-            color: var(--text);
-            line-height: 1.2;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .stat-tile .stat-value.sm {
-            font-size: var(--fs-small);
-            font-weight: 600;
-        }
-
-        .stat-tile .stat-value.up { color: var(--teal); }
-        .stat-tile .stat-value.down { color: var(--red); }
-        .stat-tile .stat-value.alert { color: var(--red); }
-        .stat-tile .stat-value.quiet { color: var(--text-2); }
-        .stat-tile .stat-value.stale { color: var(--amber); }
-
-        .panel-block {
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            padding: 14px 14px 12px;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .panel-block-label {
-            font-size: var(--fs-label);
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: var(--text-3);
-            margin-bottom: 8px;
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        .panel-block-label .count {
-            font-weight: 650;
-            letter-spacing: 0;
-            text-transform: none;
-            color: var(--text-3);
-        }
-
-        .panel-block-label.alert { color: var(--red); }
-        .panel-block-label.alert .count { color: var(--red); }
-        .panel-block-label.quiet { color: var(--text-2); }
-        .panel-block-label.tonight { color: var(--amber); }
-
-        .panel-block-label .label-note {
-            margin-left: 8px;
-            font-weight: 600;
-            letter-spacing: 0;
-            text-transform: none;
-            color: var(--text-3);
-        }
-
-        .panel-block-label.alert .label-note { color: var(--red); }
-        .panel-block-label .label-note.stale { color: var(--amber); }
-
-        .panel-block-tonight {
-            background: var(--amber-soft);
-            border-color: rgba(166, 124, 26, 0.18);
-        }
-
-        .panel-collapse {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            width: 100%;
-            min-height: 48px;
-            border: 1px solid var(--border);
-            background: var(--surface-2);
-            color: var(--text-2);
-            font: inherit;
-            font-size: var(--fs-small);
-            font-weight: 600;
-            border-radius: var(--radius-sm);
-            cursor: pointer;
-        }
-
-        .panel-collapse:hover { color: var(--text); }
-        .panel-collapse .row-chevron { margin-left: 0; transform: rotate(180deg); }
-
-        .panel-tonight-text {
-            font-size: var(--fs-body);
-            font-weight: 600;
-            color: var(--text);
-            line-height: 1.35;
-        }
-
-        .panel-meta-line {
-            font-size: var(--fs-small);
-            color: var(--text-3);
-            line-height: 1.4;
-            margin-top: 2px;
-        }
-
-        .panel-trend {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .panel-trend-chart {
-            width: 100%;
-            height: 48px;
-            background: var(--teal-wash);
-            border-radius: 10px;
-            padding: 6px 8px;
-        }
-
-        .panel-trend-chart svg,
-        .panel-spark {
-            width: 100%;
-            height: 36px;
-            display: block;
-        }
-
-        .panel-trend-caption {
-            font-size: var(--fs-small);
-            color: var(--text-2);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .panel-trend-caption .delta.up { color: var(--teal); font-weight: 650; }
-        .panel-trend-caption .delta.down { color: var(--red); font-weight: 650; }
-
-        .panel-lists {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
-        }
-
-        @media (min-width: 640px) {
-            .panel-lists.two-col {
-                grid-template-columns: 1fr 1fr;
-            }
-            .panel-lists.two-col .panel-block.full {
-                grid-column: 1 / -1;
-            }
-        }
-
-        .panel-empty {
-            font-size: var(--fs-small);
-            color: var(--text-3);
-            padding: 4px 0 2px;
-        }
-
-        /* ── Assignment rows ── */
-        .list-panel { margin-top: 2px; }
-
-        .week-label {
-            font-size: var(--fs-label);
-            font-weight: 600;
-            color: var(--text-3);
-            padding: 8px 0 4px;
-        }
-
-        .week-label:first-child { padding-top: 0; }
-
-        .assignment-row {
-            display: flex;
-            align-items: flex-start;
-            padding: 8px 0;
-            border-bottom: 1px solid var(--border);
-            gap: 10px;
-        }
-
-        .assignment-row:last-child { border-bottom: none; }
-
-        .assignment-date {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            color: var(--text-3);
-            min-width: 52px;
-            text-align: left;
-            line-height: 1.25;
-            flex-shrink: 0;
-            padding-top: 2px;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .assignment-date.overdue { color: var(--red); }
-        .assignment-date.today { color: var(--amber); }
-        .assignment-date.this-week { color: var(--text-2); }
-
-        .assignment-info { flex: 1; min-width: 0; }
-
-        .assignment-info .title {
-            font-size: var(--fs-meta);
-            font-weight: 550;
-            color: var(--text);
-            line-height: 1.35;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-
-        .assignment-meta {
-            font-size: var(--fs-label);
-            color: var(--text-3);
-            margin-top: 2px;
-        }
-
-        .assignment-score {
-            text-align: right;
-            min-width: 52px;
-            flex-shrink: 0;
-        }
-
-        .assignment-score .score {
-            font-size: var(--fs-meta);
-            font-weight: 650;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .assignment-score .max {
-            font-size: var(--fs-label);
-            color: var(--text-3);
-            margin-top: 1px;
-        }
-
-        .pts-badge {
-            font-size: var(--fs-label);
-            font-weight: 650;
-            color: var(--text-2);
-            background: var(--bg);
-            padding: 2px 7px;
-            border-radius: 8px;
-            white-space: nowrap;
-            border: 1px solid var(--border);
-        }
-
-        .pts-badge.muted { color: var(--text-3); }
-
-        .badge {
-            font-size: var(--fs-label);
-            font-weight: 600;
-            padding: 3px 8px;
-            border-radius: 8px;
-            white-space: nowrap;
-        }
-
-        .badge-upcoming {
-            background: var(--teal-wash);
-            color: var(--teal);
-        }
-
-        .score-high { color: var(--teal); }
-        .score-mid { color: var(--amber); }
-        .score-low { color: var(--red); }
-        .score-none { color: var(--text-3); font-weight: 400; }
-        .score-code { color: var(--text); font-weight: 650; letter-spacing: 0.02em; }
-
-        .assn-status {
-            font-size: var(--fs-label);
-            margin-top: 2px;
-            color: var(--text-3);
-        }
-        .assn-status.counts { color: var(--teal); }
-        .assn-status.pending { color: var(--text-2); }
-        .assn-status.turned_in { color: var(--text-2); }
-        .assn-status.missing { color: var(--red); }
-        .assn-status.stale { color: var(--amber); font-weight: 600; }
+        .assn-status { font-size: var(--fs-label); color: var(--text-3); }
         .assn-status.zero_weight { color: var(--text-3); }
-        .assn-status.na,
-        .assn-status.tx,
-        .assn-status.ex,
-        .assn-status.nt { color: var(--text-2); }
-        .assn-status.extra_credit { color: var(--teal-mid); }
-
-        .counted-insight {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .counted-note {
-            font-size: var(--fs-small);
-            color: var(--text-2);
-            line-height: 1.4;
-        }
-        .cat-mix-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 10px;
-            font-size: var(--fs-small);
-            line-height: 1.35;
-            padding: 4px 0;
-            border-bottom: 1px solid var(--border);
-        }
-        .cat-mix-row:last-child { border-bottom: none; }
-        .cat-mix-row .cat-name { color: var(--text); font-weight: 550; }
-        .cat-mix-row .cat-meta { color: var(--text-3); text-align: right; }
-        .cat-mix-row.dropped .cat-name,
-        .cat-mix-row.dropped .cat-meta { color: var(--text-3); }
-        .cat-mix-row.counts .cat-meta { color: var(--teal); font-weight: 550; }
-        .rebuild-debug {
-            margin-top: 8px;
-            font-size: var(--fs-label);
-            color: var(--text-3);
-        }
-        .rebuild-debug summary {
-            cursor: pointer;
-            color: var(--text-3);
-            font-weight: 550;
-        }
-        .rebuild-debug p { margin-top: 4px; line-height: 1.4; }
-
-        /* ── Google Classroom context (from the kid's nightly export) ── */
-        .assn-classroom {
-            font-size: var(--fs-label);
-            color: var(--text-3);
-            margin-top: 2px;
-            line-height: 1.4;
-        }
-        .assn-classroom.turned-in { color: var(--teal); }
-        .assn-classroom.late { color: var(--amber); }
-        .assn-classroom a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-        .assn-instructions {
-            margin-top: 4px;
-            font-size: var(--fs-label);
-            color: var(--text-3);
-        }
-        .assn-instructions summary { cursor: pointer; font-weight: 550; color: var(--text-3); }
-        .assn-instructions p {
-            margin-top: 4px;
-            line-height: 1.45;
-            color: var(--text-2);
-            white-space: pre-line;
-        }
-        .classroom-note {
-            font-size: var(--fs-small);
-            color: var(--text-2);
-            line-height: 1.45;
-        }
-        .classroom-note + .classroom-note { margin-top: 6px; }
-        .classroom-note.catch-up { color: var(--teal); }
-        .classroom-announcement {
-            font-size: var(--fs-label);
-            color: var(--text-3);
-            line-height: 1.45;
-            margin-top: 6px;
-        }
-        .classroom-announcement .when { color: var(--text-3); margin-right: 6px; }
-
-        .panel-block .assignment-row:first-of-type { padding-top: 0; }
-        .panel-block .list-panel { margin-top: 0; }
 
         /* ── Empty / loading ── */
         .empty-state {
@@ -1258,11 +648,15 @@
         /* ── Tablet / laptop ── */
         @media (min-width: 760px) {
             :root {
-                --fs-body: 21px;
+                --fs-body: 19px;
                 --fs-title: 28px;
                 --fs-headline: clamp(28px, 3vw, 38px);
-                --fs-class: 23px;
+                --fs-h2: 25px;
+                --fs-sub: 17px;
+                --fs-class: 22px;
+                --fs-course: 18px;
                 --fs-grade: 30px;
+                --fs-mark: 46px;
                 --fs-snap: 19px;
                 --fs-meta: 17px;
                 --fs-small: 16px;
@@ -1271,14 +665,18 @@
             }
         }
 
-        /* ── Desktop / car landscape: bigger type, one period-order list ── */
+        /* ── Desktop / car landscape ── */
         @media (min-width: 1100px) {
             :root {
-                --fs-body: 22px;
+                --fs-body: 20px;
                 --fs-title: 30px;
                 --fs-headline: clamp(30px, 2.6vw, 40px);
-                --fs-class: 24px;
+                --fs-h2: 26px;
+                --fs-sub: 18px;
+                --fs-class: 23px;
+                --fs-course: 19px;
                 --fs-grade: 32px;
+                --fs-mark: 48px;
                 --fs-snap: 20px;
                 --fs-meta: 18px;
                 --fs-small: 17px;
@@ -1286,18 +684,7 @@
                 --content-max: min(1760px, calc(100vw - 32px));
                 --row-pad-y: 18px;
                 --row-pad-x: 20px;
-                --touch-min: 60px;
-            }
-
-            .class-feed {
-                display: flex;
-                flex-direction: column;
-                gap: 10px;
-            }
-
-            .row-trend .micro-spark {
-                width: 56px;
-                height: 20px;
+                --touch-min: 52px;
             }
 
             .settings-overlay {
@@ -1422,39 +809,8 @@
             cursor: pointer;
         }
 
-        /* ── Official v1 glance (visual spec: PR 20) ── */
+        /* ── Official v1 glance (uses unified :root tokens) ── */
         .glance {
-            --g-ink: #1d2420;
-            --g-muted: #617069;
-            --g-faint: #87938d;
-            --g-paper: #fffdfa;
-            --g-paper-soft: #f7f5f0;
-            --g-line: #dfe3dc;
-            --g-forest: #155c4b;
-            --g-forest-dark: #0d473a;
-            --g-forest-soft: #e5f2ec;
-            --g-blue: #2b5f80;
-            --g-blue-soft: #e8f1f6;
-            --g-amber: #9a6817;
-            --g-amber-soft: #f8efd9;
-            --g-red: #9c483b;
-            --g-red-soft: #fae9e5;
-            --g-shadow: 0 14px 36px rgba(35, 47, 40, .08), 0 2px 6px rgba(35, 47, 40, .04);
-            --g-fs-h2: 25px;
-            --g-fs-sub: 16px;
-            --g-fs-note: 14px;
-            --g-fs-course: 16px;
-            --g-fs-mark: 46px;
-            --g-fs-pct: 19px;
-            --g-fs-trend: 14px;
-            --g-fs-meta: 15px;
-            --g-fs-action: 20px;
-            --g-fs-label: 14px;
-            --g-fs-class: 15px;
-            --g-fs-drawer: 33px;
-            --g-fs-work: 19px;
-            --g-fs-score: 18px;
-            --g-fs-when: 15px;
             max-width: 1480px;
             margin: 0 auto;
             padding: 8px 0 28px;
@@ -1462,9 +818,9 @@
         .glance button, .glance a { font: inherit; }
         .glance button { color: inherit; }
         .glance-card {
-            border: 1px solid rgba(111, 128, 118, .2);
-            border-radius: 20px;
-            background: rgba(255, 253, 250, .93);
+            border: 1px solid var(--border-card);
+            border-radius: var(--radius-card);
+            background: var(--surface-card);
             box-shadow: var(--g-shadow);
         }
         .glance-section-head {
@@ -2013,8 +1369,7 @@
             grid-column: 1 / -1;
             margin: -4px 0 0;
             color: #26332c;
-            /* One step under the 19px title, one step over the --fs-label tag line. */
-            font-size: calc(var(--fs-label) + 2px);
+            font-size: var(--fs-meta);
             font-weight: 650;
             letter-spacing: -.01em;
             line-height: 1.35;
@@ -2253,11 +1608,6 @@
         </div>
         <div class="year-progress" id="yearProgress" hidden></div>
     </header>
-
-    <button type="button" class="tonight-sticky" id="tonightSticky" hidden>
-        <span class="tonight-sticky-label">Heads up</span>
-        <span class="tonight-sticky-text" id="tonightStickyText"></span>
-    </button>
 
     <div class="main-content">
         <div id="dashboards">
@@ -2621,8 +1971,6 @@
 
         let currentData = null;
         let activeStudentIndex = 0;
-        let studentFocusMap = {};
-        let studentTonightMap = {};
         let lastPaintedStamp = null;
         let glanceStore = {};
         let glanceLastFocus = null;
@@ -3222,38 +2570,6 @@
             return out;
         }
 
-        function inferAssignmentStatus(a, insight) {
-            // Classroom-only rows have no Aeries score to reason about; the stamp shows their state.
-            if (a.classroom_only) return { status: 'pending', label: '' };
-            const code = scoreStatusCode(a);
-            if (code) return { status: code.toLowerCase(), label: code };
-            // Blank score: decide here rather than trusting an older payload's "counts" label.
-            if (a.points_earned == null) {
-                if (isAeriesFlaggedMissing(a)) return { status: 'missing', label: 'marked missing in Aeries' };
-                if (isStaleAwaiting(a)) {
-                    const d = daysPastDue(a);
-                    const age = `awaiting score ${d} days · worth asking`;
-                    return { status: 'stale', label: isTurnedIn(a) ? `turned in · ${age}` : age };
-                }
-                if (isTurnedIn(a)) return { status: 'turned_in', label: 'turned in · awaiting score' };
-                if (isPastDueUngraded(a)) return { status: 'pending', label: 'awaiting score' };
-                return { status: 'pending', label: '' };
-            }
-            if (a.status && a.status_label) {
-                return { status: a.status, label: a.status_label };
-            }
-            const cat = (a.category || '').trim();
-            const hit = insightCategoryFor(a, insight);
-            if (hit && hit.weight_pct === 0) {
-                return { status: 'zero_weight', label: '0% category (doesn\'t count)' };
-            }
-            if (a.extra_credit || (a.points_possible === 0 && a.points_earned != null)) {
-                return { status: 'extra_credit', label: cat ? `extra credit in ${cat}` : 'extra credit' };
-            }
-            if (cat) return { status: 'counts', label: `counts in ${cat}` };
-            return { status: 'counts', label: 'counts' };
-        }
-
         function assignmentScoreDisplay(a) {
             const raw = String(a.score_raw || '').trim();
             const code = scoreStatusCode(a);
@@ -3347,19 +2663,6 @@
             return profiles;
         }
 
-        function formatClassesCount(focusCount, total) {
-            const parts = [];
-            if (focusCount > 0) {
-                parts.push(focusCount === 1 ? '1 needs attention' : `${focusCount} need attention`);
-            }
-            parts.push(total === 1 ? '1 class' : `${total} classes`);
-            return parts.join(' · ');
-        }
-
-        function urgencyToRank(urgency) {
-            return { critical: 4, watch: 3, ok: 2, strong: 1 }[urgency] || 2;
-        }
-
         function hasScoredAssignments(assignments) {
             return (assignments || []).some(a => a.points_earned != null);
         }
@@ -3389,226 +2692,6 @@
                 ? String(Math.round(n))
                 : String(n);
             return `${fmt(earned)}/${fmt(possible)}`;
-        }
-
-        function formatDueLabel(a, opts) {
-            // Past-due blanks are where the missing rule changed; recompute rather than trust a stored label.
-            if (a && a.due_label && !isPastDueUngraded(a)) return a.due_label;
-            const due = parseDate(a && a.due_date);
-            if (!due) return '';
-            const datePart = formatShortDate(due);
-            const weekdayDate = `${formatDayOfWeek(due)} ${datePart}`;
-            const scored = assignmentHasScoreMark(a);
-            const days = daysFromToday(due);
-            const isMissing = !!(opts && opts.isMissing);
-            if (scored && days < 0) {
-                if (a.points_earned != null && a.points_possible != null) {
-                    return formatScorePair(a.points_earned, a.points_possible);
-                }
-                if (a.percentage != null) return `${Number(a.percentage)}%`;
-                return `completed ${datePart}`;
-            }
-            if (days === 0 && !scored) return 'due today';
-            if (days > 0) return `due ${weekdayDate}`;
-            if (isMissing) return `overdue ${datePart}`;
-            if (isTurnedIn(a)) return `turned in · awaiting score`;
-            return `awaiting score · was due ${weekdayDate}`;
-        }
-
-        function escapeRegExp(s) {
-            return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        }
-
-        function rewriteStaleDueCopy(text, profile) {
-            if (!text) return text;
-            let out = String(text);
-            const weekdays = 'Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday';
-            const dueWeekday = new RegExp(`\\bdue\\s+(${weekdays})\\b(?!\\s+[A-Za-z]{3}\\s+\\d)`, 'gi');
-            const missingNames = new Set((profile.missing || []).map(a => a.description));
-            const assignments = [...(profile.assignments || [])]
-                .filter(a => a && a.description)
-                .sort((a, b) => (b.description || '').length - (a.description || '').length);
-            for (const a of assignments) {
-                const name = a.description;
-                if (out.indexOf(name) === -1) continue;
-                const label = formatDueLabel(a, { isMissing: missingNames.has(name) });
-                const due = parseDate(a.due_date);
-                const days = due ? daysFromToday(due) : null;
-                const namedWeekday = new RegExp(
-                    `${escapeRegExp(name)}(\\s*[·\\-–—:]\\s*)due\\s+(?:${weekdays})\\b(?!\\s+[A-Za-z]{3}\\s+\\d)`,
-                    'gi'
-                );
-                if (namedWeekday.test(out)) {
-                    namedWeekday.lastIndex = 0;
-                    out = out.replace(namedWeekday, (_, sep) => name + sep + label);
-                    continue;
-                }
-                // Older briefings may call this "overdue" even though Aeries does not flag it missing.
-                if (!missingNames.has(name)) {
-                    const namedOverdue = new RegExp(
-                        `${escapeRegExp(name)}(\\s*[·\\-–—:]\\s*)overdue\\b[^\\n·]*`,
-                        'i'
-                    );
-                    if (namedOverdue.test(out)) {
-                        out = out.replace(namedOverdue, (_, sep) => name + sep + label);
-                        continue;
-                    }
-                }
-                if (days != null && days < 0) {
-                    const namedDue = new RegExp(
-                        `${escapeRegExp(name)}(\\s*[·\\-–—:]\\s*)due\\s+[^\\n·]+`,
-                        'i'
-                    );
-                    if (namedDue.test(out)) {
-                        out = out.replace(namedDue, (_, sep) => name + sep + label);
-                    }
-                }
-            }
-            dueWeekday.lastIndex = 0;
-            if (dueWeekday.test(out)) {
-                dueWeekday.lastIndex = 0;
-                const past = assignments.find(a => {
-                    const d = parseDate(a.due_date);
-                    return d && daysFromToday(d) < 0;
-                });
-                const upcoming = assignments.find(a => {
-                    const d = parseDate(a.due_date);
-                    return d && daysFromToday(d) >= 0;
-                });
-                const any = past || upcoming || assignments[0];
-                if (any) {
-                    const label = formatDueLabel(any, { isMissing: missingNames.has(any.description) });
-                    out = out.replace(dueWeekday, label);
-                }
-            }
-            return out;
-        }
-
-        function rewritePhantomZeroCopy(text) {
-            if (!text) return text;
-            let out = String(text);
-            out = out.replace(/\bGrade at 0%/gi, 'No grade yet');
-            out = out.replace(/\bat 0%/gi, 'with no grade yet');
-            out = out.replace(/\b0%\s+needs attention/gi, 'no grade yet needs attention');
-            out = out.replace(/\bposted grade remains 0%/gi, 'no grade posted yet');
-            out = out.replace(/\bremains 0%/gi, 'is not posted yet');
-            out = out.replace(/(?<![\d.])0%/g, 'no grade yet');
-            return out;
-        }
-
-        function rewriteStaleCopy(text, profile) {
-            if (!text) return text;
-            let out = rewriteStaleDueCopy(text, profile);
-            if (isPhantomZero(profile.classMeta, profile.assignments)) {
-                out = rewritePhantomZeroCopy(out);
-            }
-            return out;
-        }
-
-        function liveDoTonight(profile) {
-            const dueToday = (profile.upcoming || []).find(isDueTodayUngraded);
-            if (dueToday && dueToday.description) return dueToday.description;
-            const miss = (profile.missing || []).find(a => a.description && !isTurnedIn(a));
-            if (miss) return miss.description;
-            const dueTomorrow = (profile.upcoming || []).find(a => isDueInDaysUngraded(a, 1));
-            return (dueTomorrow && dueTomorrow.description) || '';
-        }
-
-        function snapNamesStaleWork(snap, profile) {
-            if (!snap) return false;
-            if (/\bdue\s+(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b(?!\s+[A-Za-z]{3}\s+\d)/i.test(snap)) {
-                return true;
-            }
-            for (const a of profile.assignments || []) {
-                if (!a.description || snap.indexOf(a.description) === -1) continue;
-                const due = parseDate(a.due_date);
-                if (!due || daysFromToday(due) >= 0) continue;
-                if (/\bdue\b/i.test(snap)) return true;
-            }
-            return false;
-        }
-
-        function inferUrgency(profile) {
-            const mc = profile.missingCount;
-            const dueToday = (profile.upcoming || []).some(isDueTodayUngraded);
-            if (!hasRealGrade(profile.classMeta, profile.assignments)) {
-                if (mc > 0 || dueToday) return 'watch';
-                return 'ok';
-            }
-            const pct = parseFloat(profile.classMeta.percent);
-            const belowB = !isNaN(pct) && pct < 80;
-            const belowC = !isNaN(pct) && pct < 70;
-            if (belowC || belowB) return 'critical';
-            if (mc > 0 && !isNaN(pct) && pct >= 80) return 'watch';
-            if (dueToday) return 'watch';
-            if (!isNaN(pct) && pct >= 90 && mc === 0) return 'strong';
-            const suggested = (profile.suggestedUrgency || '').toLowerCase();
-            if ((suggested === 'watch' || suggested === 'critical') && mc === 0 && !dueToday) {
-                return (!isNaN(pct) && pct >= 90) ? 'strong' : 'ok';
-            }
-            if (suggested) return suggested;
-            return 'ok';
-        }
-
-        function inferUrgencyReason(profile, urgency) {
-            const mc = profile.missingCount;
-            if (!hasRealGrade(profile.classMeta, profile.assignments)) {
-                return mc > 0 ? `${mc} missing` : 'No grade yet';
-            }
-            const mark = profile.classMeta.mark || '';
-            const pct = profile.classMeta.percent ? Math.round(parseFloat(profile.classMeta.percent)) + '%' : '';
-            const awaitingN = profile.awaitingCount || (profile.awaiting || []).length;
-            if (mc === 0 && awaitingN > 0) {
-                const posted = `${mark} ${pct}`.trim();
-                return posted ? `Posted ${posted} · ${awaitingN} awaiting score` : `${awaitingN} awaiting score`;
-            }
-            if (urgency === 'watch') {
-                return `${mark} ${pct} · ${mc} missing`.trim();
-            }
-            if (urgency === 'critical') {
-                return mc > 0 ? `At risk · ${mc} missing` : 'Needs improvement';
-            }
-            if (urgency === 'strong') return 'On track';
-            return '';
-        }
-
-        // Apply the truth rules (urgency, snap rewrites, heads-up pick) to a base profile.
-        // Used for both the raw-assignment path and the server view payload, so neither path
-        // can show copy the current rules would not produce.
-        function enrichProfile(p, aiClass) {
-            const urgency = inferUrgency(p);
-            let snap = (aiClass?.snap || inferUrgencyReason(p, urgency) || '').trim();
-            snap = rewriteStaleCopy(snap, p);
-            if (snapNamesStaleWork(snap, p) || snapClaimsMissing(snap, p) || snapClaimsFalseOverdue(snap, p)) {
-                const fallback = inferUrgencyReason(p, urgency) || '';
-                snap = rewriteStaleCopy(fallback, p) || fallback;
-            }
-            return {
-                ...p,
-                aiClass: aiClass ? { ...aiClass, snap } : aiClass,
-                urgency,
-                snap,
-                liveDoTonight: liveDoTonight(p),
-                urgencyRank: urgencyToRank(urgency),
-            };
-        }
-
-        // "2 missing" in a snap written under older rules when Aeries now flags none.
-        function snapClaimsMissing(snap, profile) {
-            if (!snap) return false;
-            const m = snap.match(/\b(\d+)\s+missing\b/i);
-            if (!m) return false;
-            return parseInt(m[1], 10) !== (profile.missingCount || 0);
-        }
-
-        function snapClaimsFalseOverdue(snap, profile) {
-            if (!snap || !/\boverdue\b/i.test(snap)) return false;
-            if ((profile.missingCount || 0) > 0) return false;
-            return (profile.awaitingCount || (profile.awaiting || []).length) > 0;
-        }
-
-        function enrichProfiles(student, profiles) {
-            return profiles.map(p => enrichProfile(p, null)).sort((a, b) => a.period - b.period);
         }
 
         function formatGradeDisplay(c, assignments) {
@@ -3692,515 +2775,6 @@
             return order.map(k => best.get(k));
         }
 
-        function renderAssignmentList(assignments, kind, insight) {
-            if (!assignments.length) return '';
-            const sorted = [...assignments].sort((a, b) => {
-                const da = parseDate(a.due_date);
-                const db = parseDate(b.due_date);
-                if (!da && !db) return 0;
-                if (!da) return 1;
-                if (!db) return -1;
-                return da - db;
-            });
-            let html = `<div class="list-panel">`;
-            if (kind === 'missing' || kind === 'awaiting') {
-                for (const a of sorted) {
-                    html += renderAssignmentRow(a, kind, insight);
-                }
-                return html + '</div>';
-            }
-            // Upcoming reads soonest-first; the full list reads newest-first.
-            const ordered = kind === 'all' ? sorted.reverse() : sorted;
-            const bucketOrder = kind === 'all' ? [...WEEK_BUCKET_ORDER].reverse() : WEEK_BUCKET_ORDER;
-            const groups = new Map();
-            for (const a of ordered) {
-                const week = getWeekLabel(parseDate(a.due_date));
-                if (!groups.has(week)) groups.set(week, []);
-                groups.get(week).push(a);
-            }
-            for (const week of bucketOrder) {
-                const items = groups.get(week);
-                if (!items || !items.length) continue;
-                html += `<div class="week-label">${week}</div>`;
-                for (const a of items) {
-                    html += renderAssignmentRow(a, kind, insight);
-                }
-            }
-            return html + '</div>';
-        }
-
-        function renderAssignmentRow(a, kind, insight) {
-            const due = parseDate(a.due_date);
-            // A past date only reads as "overdue" when nothing has been scored yet.
-            // Awaiting-score dates stay gray: past due is not the same as missing.
-            const awaitingLike = isPastDueUngraded(a) && !isAeriesFlaggedMissing(a);
-            const dateClass = kind === 'missing' ? 'overdue'
-                : kind === 'awaiting' ? ''
-                : (assignmentHasScoreMark(a) || awaitingLike ? '' : getDateClass(due));
-            const dateHtml = kind === 'missing'
-                ? formatShortDate(due)
-                : `${formatDayOfWeek(due)} ${formatShortDate(due)}`;
-
-            const st = inferAssignmentStatus(a, insight);
-            const score = assignmentScoreDisplay(a);
-            let scoreHtml = '';
-            if (kind === 'missing' || kind === 'awaiting') {
-                scoreHtml = a.points_possible
-                    ? `<span class="pts-badge${kind === 'awaiting' ? ' muted' : ''}">${a.points_possible} pts</span>`
-                    : '';
-            } else if (kind === 'upcoming' && !assignmentHasScoreMark(a)) {
-                scoreHtml = `<span class="badge badge-upcoming">Due</span>`;
-            } else {
-                scoreHtml = `<div class="score ${score.cls}">${esc(score.text)}</div>
-                    ${score.pct ? `<div class="max">${esc(score.pct)}</div>` : ''}`;
-            }
-
-            const comment = (a.comment || '').trim();
-            // "counts in <Category>" repeats the category line — collapse to one line in that case.
-            const cat = (a.category || '').trim();
-            const labelRepeatsCategory = cat && normalizeName(st.label) === normalizeName(`counts in ${cat}`);
-            const metaLine = labelRepeatsCategory
-                ? `<div class="assn-status ${st.status}">${esc(cat)}</div>`
-                : `${cat ? `<div class="assignment-meta">${esc(cat)}</div>` : ''}${st.label ? `<div class="assn-status ${st.status}">${esc(st.label)}</div>` : ''}`;
-
-            return `
-                <div class="assignment-row">
-                    <div class="assignment-date ${dateClass}">${dateHtml || ''}</div>
-                    <div class="assignment-info">
-                        <div class="title">${esc(a.description || '')}</div>
-                        ${metaLine}
-                        ${comment ? `<div class="assignment-meta">${esc(comment)}</div>` : ''}
-                        ${renderClassroomStamp(a, kind)}
-                    </div>
-                    <div class="assignment-score">${scoreHtml}</div>
-                </div>`;
-        }
-
-        // What the kid's Classroom says about this row: turn-in state, link, and the
-        // teacher's instructions. Aeries stays the grade of record; this is context.
-        function renderClassroomStamp(a, kind) {
-            const cr = a.classroom;
-            if (!cr || typeof cr !== 'object') return '';
-            const turnedIn = cr.state === 'TURNED_IN' || cr.state === 'RETURNED';
-            const parts = [];
-            let cls = '';
-            if (cr.state_label) {
-                let label = cr.state_label;
-                if (turnedIn && cr.turned_in_on) {
-                    const d = new Date(`${cr.turned_in_on}T12:00:00`);
-                    label += ` ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-                }
-                if (cr.late) label += ' (late)';
-                parts.push(esc(label));
-                cls = cr.late ? 'late' : (turnedIn ? 'turned-in' : '');
-            }
-            if (turnedIn && kind === 'missing') {
-                parts.push('Aeries has not caught up yet');
-            }
-            // Never emit Classroom/Drive URLs. A parent tap can request teacher access.
-            let html = parts.length ? `<div class="assn-classroom ${cls}">${parts.join(' · ')}</div>` : '';
-            const text = (cr.instructions || '').trim();
-            if (text) {
-                html += `<details class="assn-instructions">
-                    <summary>What it asks</summary>
-                    <p>${esc(text)}</p>
-                </details>`;
-            }
-            return html;
-        }
-
-        function renderClassroomBlock(profile) {
-            const cr = profile.classroom;
-            if (!cr || typeof cr !== 'object') return '';
-            const only = cr.classroom_only || [];
-            const catchUp = cr.turned_in_aeries_missing || [];
-            const announcements = cr.announcements || [];
-            if (!only.length && !catchUp.length && !announcements.length && !cr.link) return '';
-
-            let inner = '';
-            if (catchUp.length) {
-                const names = catchUp.map(e => esc(e.title || '')).filter(Boolean).join(', ');
-                inner += `<div class="classroom-note catch-up">Turned in on Classroom, Aeries still shows missing: ${names}.</div>`;
-            }
-            if (only.length) {
-                const rows = only.map(e => ({
-                    description: e.title || '',
-                    due_date: e.due_date || '',
-                    category: e.type === 'question' ? 'Classroom question' : 'Classroom',
-                    points_possible: e.max_points,
-                    points_earned: null,
-                    classroom_only: true,
-                    classroom: {
-                        state: e.state,
-                        state_label: e.state_label,
-                        link: e.link,
-                        instructions: e.instructions,
-                    },
-                }));
-                inner += `<div class="classroom-note">Posted in Classroom, not in Aeries yet.</div>
-                    ${renderAssignmentList(rows, 'upcoming', null)}`;
-            }
-            for (const a of announcements.slice(0, 2)) {
-                const when = a.posted_on
-                    ? new Date(`${a.posted_on}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                    : '';
-                inner += `<div class="classroom-announcement">${when ? `<span class="when">${esc(when)}</span>` : ''}${esc(a.text || '')}</div>`;
-            }
-            return `<div class="panel-block">
-                <div class="panel-block-label">Classroom</div>
-                ${inner}
-            </div>`;
-        }
-
-        function formatPostedGrade(c, assignments) {
-            const g = formatGradeDisplay(c, assignments);
-            const parts = [g.letter, g.pct && g.letter !== g.pct ? g.pct : ''].filter(Boolean);
-            return parts.join(' ') || '—';
-        }
-
-        function renderCountedInsight(c, assignments) {
-            const insight = c.counted_insight;
-            if (!insight || !(insight.categories || []).length) return '';
-            const posted = isPhantomZero(c, assignments)
-                ? 'not posted yet'
-                : formatPostedGrade(c, assignments);
-            const rows = (insight.categories || []).map(cat => {
-                const weight = cat.weight_pct == null ? '' : `${cat.weight_pct}% of grade`;
-                let meta = '';
-                if (cat.reason === 'empty_0_0') {
-                    meta = `${weight} · empty (not in mix yet)`;
-                } else if (cat.reason === 'zero_weight') {
-                    meta = '0% category (doesn\'t count)';
-                } else if (cat.reason === 'extra_credit') {
-                    meta = 'extra credit';
-                } else if (cat.counts && cat.perc != null) {
-                    meta = `${weight} · ${Number(cat.perc).toFixed(0)}%`;
-                } else if (weight) {
-                    meta = weight;
-                }
-                const cls = cat.counts ? 'counts' : 'dropped';
-                return `<div class="cat-mix-row ${cls}">
-                    <span class="cat-name">${esc(cat.name || '')}</span>
-                    <span class="cat-meta">${esc(meta)}</span>
-                </div>`;
-            }).join('');
-
-            let rebuild = '';
-            if (insight.rebuild_pct != null) {
-                const match = insight.matches_posted
-                    ? 'matches posted'
-                    : 'differs — posted stays official';
-                rebuild = `<details class="rebuild-debug">
-                    <summary>Our rebuild (hidden by default)</summary>
-                    <p>${Number(insight.rebuild_pct).toFixed(1)}% (${match}). This is not the class grade.</p>
-                </details>`;
-            }
-            const scale = (insight.min_assignment_pct != null || insight.max_assignment_pct != null)
-                ? `<div class="counted-note">Assignment scale in effect: min ${insight.min_assignment_pct ?? '—'}% · max ${insight.max_assignment_pct ?? '—'}%.</div>`
-                : '';
-
-            return `<div class="panel-block">
-                <div class="panel-block-label">What counts</div>
-                <div class="counted-insight">
-                    <div class="counted-note">Aeries posted grade is <strong>${posted}</strong> — not an average of assignment %.</div>
-                    ${rows}
-                    ${scale}
-                    ${rebuild}
-                </div>
-            </div>`;
-        }
-
-        function renderClassPanel(profile, student) {
-            const c = profile.classMeta;
-            const doTonight = (profile.liveDoTonight || '').trim();
-            const realGrade = hasRealGrade(c, profile.assignments);
-            const phantomZero = isPhantomZero(c, profile.assignments);
-            const gradeClass = realGrade ? getGradeClass(c.percent) : 'grade-none';
-            const gradeIsText = phantomZero || !realGrade;
-            const gradeShow = gradeIsText
-                ? 'No grade yet'
-                : formatPostedGrade(c, profile.assignments);
-
-            const t = findClassTrend(student, c.course_name);
-            const hist = historyWithoutLeadingPhantom(t?.pct_history || []);
-            const { delta, window } = pickTrendDelta(t);
-            const deltaStr = formatTrendDelta(delta);
-            const dir = delta == null || delta === 0 ? '' : (delta > 0 ? 'up' : 'down');
-            const spark = renderSparkline(hist, 280, 36, 2);
-
-            const teacher = (c.teacher || '').replace(/,\s*$/, '').trim();
-            const room = (c.room || '').trim();
-            const teacherLine = [teacher, room ? `Rm ${room}` : ''].filter(Boolean).join(' · ');
-
-            const missingTile = (!realGrade && profile.missingCount === 0)
-                ? ''
-                : `<div class="stat-tile">
-                    <div class="stat-label">Missing</div>
-                    <div class="stat-value ${profile.missingCount > 0 ? 'alert' : ''}">${profile.missingCount}</div>
-                </div>`;
-            const awaitingCount = profile.awaitingCount || (profile.awaiting || []).length;
-            const staleCount = profile.staleAwaitingCount || 0;
-            const awaitingTile = awaitingCount > 0
-                ? `<div class="stat-tile" title="Past due, not scored yet, and not flagged missing in Aeries">
-                    <div class="stat-label">Awaiting</div>
-                    <div class="stat-value ${staleCount > 0 ? 'stale' : 'quiet'}">${awaitingCount}</div>
-                </div>`
-                : '';
-
-            // Stats row
-            let stats = `<div class="panel-stats">
-                <div class="stat-tile">
-                    <div class="stat-label">${realGrade ? 'Posted' : 'Grade'}</div>
-                    <div class="stat-value ${gradeClass}${gradeIsText ? ' sm' : ''}">${gradeShow || '—'}</div>
-                </div>
-                <div class="stat-tile">
-                    <div class="stat-label">Change</div>
-                    <div class="stat-value ${dir || ''}">${deltaStr != null ? deltaStr + (window ? ' · ' + window : '') : '—'}</div>
-                </div>
-                ${missingTile}
-                ${awaitingTile}
-                <div class="stat-tile">
-                    <div class="stat-label">Upcoming</div>
-                    <div class="stat-value">${profile.upcoming.length}</div>
-                </div>
-            </div>`;
-
-            let blocks = '';
-
-            if (teacherLine) {
-                blocks += `<div class="panel-meta-line">${esc(teacherLine)}</div>`;
-            }
-            if (awaitingCount > 0 && realGrade) {
-                blocks += `<div class="panel-meta-line">Posted grade may move when the teacher scores the ${awaitingCount === 1 ? 'assignment' : 'assignments'} below.</div>`;
-            }
-
-            if (doTonight) {
-                blocks += `<div class="panel-block panel-block-tonight">
-                    <div class="panel-block-label tonight">Heads up</div>
-                    <div class="panel-tonight-text">${esc(doTonight)}</div>
-                </div>`;
-            }
-
-            blocks += renderClassroomBlock(profile);
-
-            blocks += renderCountedInsight(c, profile.assignments);
-
-            if (spark || deltaStr != null) {
-                let caption = '';
-                const firstDate = hist[0] && hist[0].date
-                    ? new Date(`${hist[0].date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                    : '';
-                const windowLabel = window === '7d' ? 'over 7 days'
-                    : window === '14d' ? 'over 14 days'
-                    : window && window.endsWith('d') ? `over ${window.replace('d', ' days')}`
-                    : window ? `over ${window}` : '';
-                if (deltaStr != null) {
-                    caption = `<span class="delta ${dir}">${deltaStr} pts</span>`;
-                    if (windowLabel) caption += ` ${windowLabel}`;
-                    else if (firstDate) caption += ` since ${firstDate}`;
-                } else if (firstDate) {
-                    caption = `Grade since ${firstDate}`;
-                }
-                blocks += `<div class="panel-block">
-                    <div class="panel-block-label">Trend</div>
-                    <div class="panel-trend">
-                        ${spark ? `<div class="panel-trend-chart">${spark}</div>` : ''}
-                        ${caption ? `<div class="panel-trend-caption">${caption}</div>` : ''}
-                    </div>
-                </div>`;
-            }
-
-            // Assignment sections — action lists plus the honest full list
-            const insight = c.counted_insight;
-            const listBlocks = [];
-            if (profile.missing.length) {
-                const newly = (profile.newlyMissing || []).filter(n =>
-                    profile.missing.some(a => normalizeName(a.description) === normalizeName(n))
-                );
-                const newNote = newly.length
-                    ? `<span class="label-note">new since last check</span>`
-                    : '';
-                listBlocks.push(`<div class="panel-block">
-                    <div class="panel-block-label alert">Missing <span class="count">${profile.missing.length}</span>${newNote}</div>
-                    ${renderAssignmentList(profile.missing, 'missing', insight)}
-                </div>`);
-            }
-            const awaiting = profile.awaiting || [];
-            if (awaiting.length) {
-                const staleNote = staleCount > 0
-                    ? `<span class="label-note stale">${staleCount} worth asking about</span>`
-                    : '';
-                listBlocks.push(`<div class="panel-block">
-                    <div class="panel-block-label quiet">Awaiting score <span class="count">${awaiting.length}</span>${staleNote}</div>
-                    ${renderAssignmentList(awaiting, 'awaiting', insight)}
-                </div>`);
-            }
-            if (profile.upcoming.length) {
-                listBlocks.push(`<div class="panel-block">
-                    <div class="panel-block-label">Upcoming <span class="count">${profile.upcoming.length}</span></div>
-                    ${renderAssignmentList(profile.upcoming, 'upcoming', insight)}
-                </div>`);
-            }
-            if (profile.assignments.length) {
-                listBlocks.push(`<div class="panel-block full">
-                    <div class="panel-block-label">All work <span class="count">${profile.assignments.length}</span></div>
-                    ${renderAssignmentList(profile.assignments, 'all', insight)}
-                </div>`);
-            }
-
-            if (listBlocks.length) {
-                const twoCol = listBlocks.length >= 2 && (profile.missing.length || awaiting.length || profile.upcoming.length);
-                blocks += `<div class="panel-lists ${twoCol ? 'two-col' : ''}">${listBlocks.join('')}</div>`;
-            }
-
-            if (!doTonight && !spark && !listBlocks.length) {
-                blocks += `<div class="panel-block"><p class="panel-empty">No extra detail for this class yet.</p></div>`;
-            }
-
-            if (listBlocks.length) {
-                blocks += `<button type="button" class="panel-collapse" data-collapse-period="${profile.period == null ? '' : profile.period}">
-                    <svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    Collapse ${esc(c.course_name || '')}
-                </button>`;
-            }
-
-            return `<div class="class-panel">${stats}${blocks}</div>`;
-        }
-
-        function renderClassFeed(profiles, idx, student) {
-            if (!profiles.length) return '';
-
-            const focusCount = profiles.filter(p => p.urgency === 'critical' || p.urgency === 'watch').length;
-            const chevron = `<svg class="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
-
-            const rows = profiles.map(p => {
-                const c = p.classMeta;
-                const g = formatGradeDisplay(c, p.assignments);
-                const gradeClass = hasRealGrade(c, p.assignments) ? getGradeClass(c.percent) : 'grade-none';
-                const urgency = p.urgency || 'ok';
-                // The pill already says "N missing"; don't echo it as the snap line.
-                const rawSnap = p.snap || '';
-                const snap = normalizeName(rawSnap) === normalizeName(`${p.missingCount} missing`) ? '' : rawSnap;
-                const missingBadge = p.missingCount > 0
-                    ? `<span class="row-missing">${p.missingCount} missing</span>`
-                    : '';
-                const awaitingN = p.awaitingCount || (p.awaiting || []).length;
-                const awaitingBadge = awaitingN > 0
-                    ? `<span class="row-awaiting${p.staleAwaitingCount > 0 ? ' stale' : ''}">${awaitingN} awaiting score</span>`
-                    : '';
-
-                const t = findClassTrend(student, c.course_name);
-                const hist = t?.pct_history || [];
-                const micro = renderSparkline(hist, 44, 16, 1.5);
-                const { delta } = pickTrendDelta(t);
-                const deltaStr = formatTrendDelta(delta);
-                const dir = delta == null || delta === 0 ? '' : (delta > 0 ? 'up' : 'down');
-
-                const letterShow = g.letter;
-                const pctShow = g.pct && g.letter !== g.pct ? g.pct : '';
-                const detailId = `${classRowId(idx, p.period)}-detail`;
-
-                // Always start collapsed — no auto-expand
-                return `
-                    <div class="class-row urgency-${urgency}" id="${classRowId(idx, p.period)}">
-                        <button type="button" class="class-row-btn" data-student-idx="${idx}" data-period="${p.period == null ? '' : p.period}" aria-expanded="false" aria-controls="${detailId}">
-                            <span class="urgency-bar" aria-hidden="true"></span>
-                            <span class="row-main">
-                                <span class="row-title">
-                                    <span class="row-period">P${p.period}</span>
-                                    <span class="row-name">${esc(c.course_name)}</span>
-                                    ${missingBadge}
-                                    ${awaitingBadge}
-                                </span>
-                                ${snap ? `<span class="row-meta ${urgency === 'critical' || urgency === 'watch' ? urgency : ''}">${esc(snap)}</span>` : ''}
-                            </span>
-                            <span class="row-trail-wrap">
-                                <span class="row-trail">
-                                    <span class="row-grade">
-                                        ${awaitingN > 0 && hasRealGrade(c, p.assignments) ? '<span class="pct">Posted</span>' : ''}
-                                        <span class="letter ${gradeClass}">${esc(letterShow)}</span>
-                                        ${pctShow ? `<span class="pct">${esc(pctShow)}</span>` : ''}
-                                    </span>
-                                    <span class="row-trend">
-                                        ${micro}
-                                        ${deltaStr != null && delta !== 0 ? `<span class="row-delta ${dir}">${deltaStr}</span>` : ''}
-                                    </span>
-                                </span>
-                                ${chevron}
-                            </span>
-                        </button>
-                        <div class="class-row-detail" id="${detailId}">
-                            ${renderClassPanel(p, student)}
-                        </div>
-                    </div>`;
-            }).join('');
-
-            return `
-                <div class="feed-header">
-                    <h2>Classes</h2>
-                    <span class="count">${formatClassesCount(focusCount, profiles.length)}</span>
-                </div>
-                <div class="class-feed">${rows}</div>`;
-        }
-
-        function isDesktopLayout() {
-            return window.matchMedia('(min-width: 1100px)').matches;
-        }
-
-        function toggleClassCard(studentIdx, period) {
-            const row = document.getElementById(classRowId(studentIdx, period));
-            if (!row) return;
-            const dashboard = document.getElementById(`dashboard-${studentIdx}`);
-            const wasExpanded = row.classList.contains('expanded');
-            const btn = row.querySelector('.class-row-btn');
-
-            if (!isDesktopLayout()) {
-                dashboard.querySelectorAll('.class-row.expanded').forEach(el => {
-                    if (el !== row) {
-                        el.classList.remove('expanded');
-                        const b = el.querySelector('.class-row-btn');
-                        if (b) b.setAttribute('aria-expanded', 'false');
-                    }
-                });
-            }
-
-            row.classList.toggle('expanded', !wasExpanded);
-            if (btn) btn.setAttribute('aria-expanded', !wasExpanded ? 'true' : 'false');
-        }
-
-        function jumpToClass(studentIdx, period) {
-            const row = document.getElementById(classRowId(studentIdx, period));
-            if (!row) return;
-
-            if (!isDesktopLayout()) {
-                const dashboard = document.getElementById(`dashboard-${studentIdx}`);
-                dashboard.querySelectorAll('.class-row.expanded').forEach(el => {
-                    el.classList.remove('expanded');
-                    const b = el.querySelector('.class-row-btn');
-                    if (b) b.setAttribute('aria-expanded', 'false');
-                });
-            }
-            row.classList.add('expanded');
-            const btn = row.querySelector('.class-row-btn');
-            if (btn) btn.setAttribute('aria-expanded', 'true');
-
-            // The sticky bar shows once the Tonight card scrolls away, so include it in the offset
-            // even if it is not visible yet.
-            const sticky = document.getElementById('tonightSticky');
-            let stickyH = 0;
-            if (sticky && !sticky.hidden) {
-                const wasVisible = sticky.classList.contains('visible');
-                sticky.classList.add('visible');
-                stickyH = sticky.offsetHeight;
-                if (!wasVisible) sticky.classList.remove('visible');
-            }
-            const topBar = document.querySelector('.top-bar');
-            const offset = (topBar ? topBar.offsetHeight : 0) + stickyH + 10;
-            const y = row.getBoundingClientRect().top + window.scrollY - offset;
-            window.scrollTo({ top: y, behavior: 'smooth' });
-            if (btn) btn.focus({ preventScroll: true });
-        }
-
         function profilesFromView(student) {
             const view = student.view;
             if (!view || !Array.isArray(view.classes) || !view.classes.length) return null;
@@ -4271,10 +2845,6 @@
                 });
                 return enrichProfile(base, aiClass);
             }).sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
-        }
-
-        function classRowId(studentIdx, period) {
-            return `class-${studentIdx}-${period == null ? 'none' : period}`;
         }
 
         function glanceParseDay(value) {
@@ -4493,7 +3063,7 @@
         }
 
         function glanceWorkMissing(item) {
-            return isAeriesFlaggedMissing(item) || (item && item.status === 'missing');
+            return isAeriesFlaggedMissing(item);
         }
 
         function glanceWorkTurnedInOn(item) {
@@ -4534,10 +3104,14 @@
             return getGradeClass(n);
         }
 
-        function glanceWorkStatus(item) {
+        function glanceWorkStatus(item, bucket) {
             const missing = glanceWorkMissing(item);
             if (glanceSubmitted(item) && missing) return 'Aeries missing';
-            if (missing) return 'missing';
+            if (missing) return 'Missing';
+            if (glanceSubmitted(item) && (item && item.points_earned == null) && !glanceScoreMark(item)) {
+                return 'Turned in · waiting on a grade';
+            }
+            if (bucket === 'past_due') return 'Waiting on a grade';
             return '';
         }
 
@@ -4579,7 +3153,7 @@
                 turned_in: glanceSubmitted(item),
                 done: bucket === 'turned_in',
                 bucket,
-                status: glanceWorkStatus(item),
+                status: glanceWorkStatus(item, bucket),
                 when,
                 late: /late/.test(when),
                 category: String(item.category || '').trim(),
@@ -4705,7 +3279,7 @@
 
         function glanceCountLine(counts, showZeroMissing) {
             const labels = {
-                past_due: 'past due',
+                past_due: 'waiting on a grade',
                 missing: 'missing',
                 coming_up: 'coming up',
                 turned_in: 'turned in',
@@ -4719,7 +3293,7 @@
         }
 
         function glanceCountAlert(bit) {
-            return (/\bmissing$/.test(bit) || /\bpast due$/.test(bit)) && !bit.startsWith('0 ');
+            return /\bmissing$/.test(bit) && !bit.startsWith('0 ');
         }
 
         function renderGlanceWorkRow(row) {
@@ -4781,7 +3355,7 @@
                 </section>`;
             }
             const groups = [
-                { key: 'past_due', label: 'Past due' },
+                { key: 'past_due', label: 'Waiting on a grade' },
                 { key: 'missing', label: 'Missing' },
                 { key: 'coming_up', label: 'Coming up' },
                 { key: 'turned_in', label: 'Turned in' },
@@ -4925,8 +3499,8 @@
                 }
                 const reasons = [];
                 if (lowest && glanceSameProfile(p, lowest)) reasons.push('lowest mark');
-                if (pastN === 1) reasons.push('1 past due');
-                else if (pastN > 1) reasons.push(`${pastN} past due`);
+                if (pastN === 1) reasons.push('1 waiting on a grade');
+                else if (pastN > 1) reasons.push(`${pastN} waiting on a grade`);
                 if (dueToday) reasons.push('due today');
                 if (!reasons.length) continue;
                 rows.push(glanceBandItem(p, {
@@ -4936,8 +3510,8 @@
                 }));
             }
             rows.sort((a, b) => {
-                const pa = parseInt((/(\d+) past due/.exec(a.label) || ['0', '0'])[1], 10);
-                const pb = parseInt((/(\d+) past due/.exec(b.label) || ['0', '0'])[1], 10);
+                const pa = parseInt((/(\d+) waiting on a grade/.exec(a.label) || ['0', '0'])[1], 10);
+                const pb = parseInt((/(\d+) waiting on a grade/.exec(b.label) || ['0', '0'])[1], 10);
                 if ((pb > 0) !== (pa > 0)) return pb > 0 ? 1 : -1;
                 if (pb !== pa) return pb - pa;
                 const da = /due today/.test(a.label) ? 0 : 1;
@@ -5134,11 +3708,6 @@
         function renderGlance(student, idx, profiles) {
             const g = buildGlance(student, profiles);
             glanceStore[idx] = g;
-            const bandItems = (g.bands.due_soon && g.bands.due_soon.items)
-                || (g.bands.focus && g.bands.focus.items)
-                || [];
-            studentTonightMap[idx] = bandItems.map(i => ({ name: i.title, className: i.course, period: i.period, status: i.kind }));
-            studentFocusMap[idx] = bandItems.map(i => `${i.title} (${i.course})`).join('; ');
             const grades = (g.standing || []).map(card => {
                 const countHtml = (card.count_line || '')
                     ? `<span class="glance-counts">${(card.count_line || '').split(' · ').map(bit => {
@@ -5493,8 +4062,7 @@
         function renderStudent(student, idx) {
             // Dedupe phantom duplicate ClassSummary rows before building the feed
             student = { ...student, classes: dedupeStudentClasses(student.classes || []) };
-            const profiles = profilesFromView(student)
-                || enrichProfiles(student, buildClassProfiles(student));
+            const profiles = profilesFromView(student) || buildClassProfiles(student);
             const noSchedule = !hasScheduledClasses(student) || profiles.length === 0;
             // True summer with nothing scheduled: empty-state card
             if (noSchedule && isSummerMode()) {
@@ -5513,7 +4081,6 @@
             const title = document.getElementById('topBarTitle');
             if (title && student) title.textContent = student.name || 'Grade Dashboard';
             updateSinceYesterday();
-            updateTonightSticky();
         }
 
         function updateSinceYesterday() {
@@ -5525,57 +4092,6 @@
             const text = (student && student.since_yesterday || '').trim();
             el.textContent = text;
             el.hidden = !text;
-        }
-
-        function updateTonightSticky() {
-            const sticky = document.getElementById('tonightSticky');
-            const textEl = document.getElementById('tonightStickyText');
-            if (!sticky || !textEl) return;
-            sticky.hidden = true;
-            sticky.classList.remove('visible');
-            textEl.textContent = '';
-        }
-
-        function setupTonightSticky() {
-            const sticky = document.getElementById('tonightSticky');
-            if (!sticky) return;
-
-            sticky.addEventListener('click', () => {
-                // Prefer opening the class the first Tonight item belongs to; fall back to the card.
-                const first = (studentTonightMap[activeStudentIndex] || [])[0];
-                if (first && first.period != null) {
-                    jumpToClass(activeStudentIndex, first.period);
-                    return;
-                }
-                const hero = document.getElementById(`focus-card-${activeStudentIndex}`)
-                    || document.getElementById(`hero-card-${activeStudentIndex}`);
-                if (!hero) return;
-                const topBar = document.querySelector('.top-bar');
-                const offset = (topBar ? topBar.offsetHeight : 0) + 8;
-                const y = hero.getBoundingClientRect().top + window.scrollY - offset;
-                window.scrollTo({ top: y, behavior: 'smooth' });
-            });
-
-            const onScroll = () => {
-                const focus = studentFocusMap[activeStudentIndex] || '';
-                if (!focus || document.body.classList.contains('summer-break')) {
-                    sticky.classList.remove('visible');
-                    return;
-                }
-                const focusCard = document.getElementById(`focus-card-${activeStudentIndex}`);
-                if (!focusCard) {
-                    sticky.classList.remove('visible');
-                    return;
-                }
-                const rect = focusCard.getBoundingClientRect();
-                const topBar = document.querySelector('.top-bar');
-                const threshold = (topBar ? topBar.offsetHeight : 52) + 8;
-                if (rect.bottom < threshold) sticky.classList.add('visible');
-                else sticky.classList.remove('visible');
-            };
-
-            window.addEventListener('scroll', onScroll, { passive: true });
-            window.addEventListener('resize', onScroll, { passive: true });
         }
 
         function rememberStudent(index) {
@@ -5646,7 +4162,6 @@
                 if (banner) banner.remove();
             }
             renderYearProgress();
-            updateTonightSticky();
             window.dispatchEvent(new Event('scroll'));
         }
 
@@ -5700,24 +4215,10 @@
             el.className = `last-updated${veryStale ? ' very-stale' : (stale ? ' stale' : '')}`;
         }
 
-        function expandedRowIds() {
-            return Array.from(document.querySelectorAll('.class-row.expanded')).map(el => el.id);
-        }
-
-        function restoreExpandedRows(ids) {
-            for (const id of ids) {
-                const row = document.getElementById(id);
-                if (!row) continue;
-                row.classList.add('expanded');
-                const btn = row.querySelector('.class-row-btn');
-                if (btn) btn.setAttribute('aria-expanded', 'true');
-            }
-        }
-
         function paint(data, opts) {
             if (typeof data.summer_break === 'undefined') data.summer_break = false;
             const force = !!(opts && opts.force);
-            // Rebuilding the DOM collapses open rows and resets scroll; skip when nothing changed.
+            // Skip DOM rebuild when nothing changed.
             if (!force && lastPaintedStamp && data.last_updated === lastPaintedStamp) {
                 currentData = data;
                 renderLastUpdated(data);
@@ -5734,8 +4235,6 @@
             const pickerEl = document.getElementById('studentPicker');
             const dashboardsEl = document.getElementById('dashboards');
             const keepIndex = activeStudentIndex;
-            const keepExpanded = expandedRowIds();
-            const keepScroll = window.scrollY;
             dashboardsEl.innerHTML = '';
             pickerEl.innerHTML = '';
 
@@ -5758,45 +4257,11 @@
             pickerEl.style.display = data.students.length < 2 ? 'none' : '';
             if (keepIndex >= data.students.length) activeStudentIndex = 0;
             rememberStudent(activeStudentIndex);
-            restoreExpandedRows(keepExpanded);
-            if (keepExpanded.length && keepScroll > 0) window.scrollTo({ top: keepScroll, behavior: 'auto' });
             updateTopBarTitle();
             applyWasNow();
             syncTopBarHeight();
             window.dispatchEvent(new Event('scroll'));
             stampFrameLinks(document);
-        }
-
-        function parsePeriodAttr(raw) {
-            if (raw === '' || raw == null) return null;
-            const n = Number(raw);
-            return Number.isNaN(n) ? null : n;
-        }
-
-        function setupClassCards() {
-            const dashboardsEl = document.getElementById('dashboards');
-            dashboardsEl.addEventListener('click', (e) => {
-                const jump = e.target.closest('[data-jump-period]');
-                if (jump) {
-                    jumpToClass(Number(jump.dataset.jumpStudent), parsePeriodAttr(jump.dataset.jumpPeriod));
-                    return;
-                }
-                const collapse = e.target.closest('.panel-collapse');
-                if (collapse) {
-                    const row = collapse.closest('.class-row');
-                    const rowBtn = row && row.querySelector('.class-row-btn');
-                    if (row && rowBtn) {
-                        toggleClassCard(Number(rowBtn.dataset.studentIdx), parsePeriodAttr(rowBtn.dataset.period));
-                        const y = row.getBoundingClientRect().top + window.scrollY - stickyOffset() - 10;
-                        window.scrollTo({ top: y, behavior: 'smooth' });
-                        rowBtn.focus({ preventScroll: true });
-                    }
-                    return;
-                }
-                const btn = e.target.closest('.class-row-btn');
-                if (!btn) return;
-                toggleClassCard(Number(btn.dataset.studentIdx), parsePeriodAttr(btn.dataset.period));
-            });
         }
 
         // The header's real height depends on font size and safe-area insets; keep the CSS variable honest.
@@ -5805,13 +4270,6 @@
             if (!topBar) return;
             const h = Math.round(topBar.getBoundingClientRect().height);
             if (h > 0) document.documentElement.style.setProperty('--top-bar-h', `${h}px`);
-        }
-
-        function stickyOffset() {
-            const topBar = document.querySelector('.top-bar');
-            const sticky = document.getElementById('tonightSticky');
-            const stickyH = (sticky && sticky.classList.contains('visible')) ? sticky.offsetHeight : 0;
-            return (topBar ? topBar.offsetHeight : 0) + stickyH;
         }
 
         function scheduleRefresh() {
@@ -5896,9 +4354,7 @@
             paint(data, { force: true });
             if (!listenersBound) {
                 setupSettings();
-                setupTonightSticky();
                 setupKeyboard();
-                setupClassCards();
                 setupGlanceDrawer();
                 window.addEventListener('resize', syncTopBarHeight, { passive: true });
                 document.addEventListener('visibilitychange', () => {
@@ -5909,9 +4365,6 @@
             scheduleRefresh();
             return data;
         }
-
-        window.toggleClassCard = toggleClassCard;
-        window.jumpToClass = jumpToClass;
 
         init();
     </script>
