@@ -251,7 +251,11 @@ const SYNTHETIC_PROGRESS = {
 
 async function mountSyntheticRoutes(page) {
   await page.route('**/v1/grades/latest', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ latest: SYNTHETIC_LATEST }) })
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ latest: { ...SYNTHETIC_LATEST, last_scraped: new Date().toISOString() } }),
+    })
   );
   await page.route('**/v1/grades/insights', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ insights: SYNTHETIC_INSIGHTS }) })
@@ -539,7 +543,9 @@ for (const vp of VIEWPORTS) {
 
 test('stale/very-stale status warnings, since_yesterday, and summer-break empty term card', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const staleDate = new Date(Date.now() - 26 * 3600 * 1000).toISOString();
+  // Freeze clock at Dec 14, 2026 9:00 AM PST (17:00Z) so 1-missed and 2-missed schedule states are deterministic
+  await page.clock.install({ time: new Date('2026-12-14T17:00:00Z') });
+  const staleDate = '2026-12-13T09:25:00Z'; // 1 missed scrape (Dec 14 1:22 AM PST missed)
   await page.route('**/v1/grades/latest', (route) =>
     route.fulfill({
       status: 200,
@@ -569,7 +575,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.locator('#pinInput').fill(FIXTURE_PIN);
   await page.locator('#unlockBtn').click();
 
-  // Amber stale (>20h, <=44h) — visible on every tab via the single header #statusLine
+  // Amber stale (1 missed scheduled scrape) — visible on every tab via the single header #statusLine
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
@@ -582,8 +588,8 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
     await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
   }
 
-  // Red very-stale (>44h)
-  const veryStaleDate = new Date(Date.now() - 60 * 3600 * 1000).toISOString();
+  // Red very-stale (2 missed scheduled scrapes: Dec 13 & Dec 14 missed)
+  const veryStaleDate = '2026-12-12T09:25:00Z';
   await page.route('**/v1/grades/latest', (route) =>
     route.fulfill({
       status: 200,

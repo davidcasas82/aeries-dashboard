@@ -2533,6 +2533,78 @@
             return row && row.was_now && row.was_now.text ? row.was_now : null;
         }
 
+        const SCRAPE_SCHEDULE_HOUR_PT = 1;
+        const SCRAPE_SCHEDULE_MINUTE_PT = 22;
+        const SCRAPE_GRACE_MS = 90 * 60 * 1000;
+        const SCRAPE_EARLY_CUSHION_MS = 10 * 60 * 1000;
+
+        function pacificDateParts(date) {
+            const fmt = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/Los_Angeles',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false,
+            });
+            const parts = {};
+            for (const p of fmt.formatToParts(date)) {
+                if (p.type !== 'literal') parts[p.type] = Number(p.value);
+            }
+            return {
+                year: parts.year,
+                month: parts.month,
+                day: parts.day,
+                hour: parts.hour === 24 ? 0 : parts.hour,
+                minute: parts.minute,
+                second: parts.second,
+            };
+        }
+
+        function shiftCalendarDay(year, month, day, deltaDays) {
+            const d = new Date(Date.UTC(year, month - 1, day + deltaDays, 12, 0, 0));
+            return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+        }
+
+        function pacificLocalWindowUtcMs(year, month, day, hour, minute) {
+            const matches = [];
+            for (const offsetHours of [7, 8]) {
+                const cand = Date.UTC(year, month - 1, day, hour + offsetHours, minute, 0, 0);
+                const p = pacificDateParts(new Date(cand));
+                if (p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute) {
+                    matches.push(cand);
+                }
+            }
+            if (matches.length) {
+                matches.sort((a, b) => a - b);
+                return { earliest: matches[0], latest: matches[matches.length - 1] };
+            }
+            const fallback = Date.UTC(year, month - 1, day, hour + 8, minute, 0, 0);
+            return { earliest: fallback, latest: fallback };
+        }
+
+        function missedScheduledScrapes(scrapedDate, now = new Date()) {
+            const nowMs = now.getTime();
+            const scrapedMs = scrapedDate.getTime();
+            const today = pacificDateParts(now);
+            const day0 = { year: today.year, month: today.month, day: today.day };
+            const day1 = shiftCalendarDay(day0.year, day0.month, day0.day, -1);
+            const day2 = shiftCalendarDay(day0.year, day0.month, day0.day, -2);
+
+            const w0 = pacificLocalWindowUtcMs(day0.year, day0.month, day0.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
+            const w1 = pacificLocalWindowUtcMs(day1.year, day1.month, day1.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
+            const w2 = pacificLocalWindowUtcMs(day2.year, day2.month, day2.day, SCRAPE_SCHEDULE_HOUR_PT, SCRAPE_SCHEDULE_MINUTE_PT);
+
+            const latestDue = nowMs >= (w0.latest + SCRAPE_GRACE_MS) ? w0 : w1;
+            const prevDue = latestDue === w0 ? w1 : w2;
+
+            if (scrapedMs >= latestDue.earliest - SCRAPE_EARLY_CUSHION_MS) return 0;
+            if (scrapedMs >= prevDue.earliest - SCRAPE_EARLY_CUSHION_MS) return 1;
+            return 2;
+        }
+
         function formatShortMonthDay(iso) {
             if (!iso) return '';
             const d = new Date(`${iso}T12:00:00`);
@@ -2555,21 +2627,22 @@
             const noSchool = !summer && sess.active === false;
             const paused = summer || noSchool;
 
-            let updated = null;
+            const opts = { timeZone: 'America/Los_Angeles' };
+            const parseStamp = (raw) => {
+                if (!raw) return null;
+                const d = new Date(raw);
+                return Number.isNaN(d.getTime()) ? null : d;
+            };
+            const labelDate = parseStamp(data.last_updated || data.last_scraped || data.scraped_at);
+            const scrapeDate = parseStamp(data.last_scraped || data.scraped_at || data.last_updated);
+
             let isToday = false;
             let dateStr = '';
             let timeStr = '';
-            let ageH = null;
-            if (data.last_updated) {
-                const parsed = new Date(data.last_updated);
-                if (!Number.isNaN(parsed.getTime())) {
-                    updated = parsed;
-                    const opts = { timeZone: 'America/Los_Angeles' };
-                    isToday = updated.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
-                    dateStr = updated.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' });
-                    timeStr = updated.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
-                    ageH = (now.getTime() - updated.getTime()) / 3600000;
-                }
+            if (labelDate) {
+                isToday = labelDate.toLocaleDateString('en-US', opts) === now.toLocaleDateString('en-US', opts);
+                dateStr = labelDate.toLocaleDateString('en-US', { ...opts, month: 'short', day: 'numeric' });
+                timeStr = labelDate.toLocaleTimeString('en-US', { ...opts, hour: 'numeric', minute: '2-digit' });
             }
 
             if (paused) {
@@ -2597,7 +2670,7 @@
                 };
             }
 
-            if (!updated) {
+            if (!scrapeDate) {
                 return {
                     state: 'unknown',
                     lineClass: 'status',
@@ -2607,9 +2680,8 @@
                 };
             }
 
-            const stale = ageH > 20;
-            const veryStale = ageH > 44;
-            if (veryStale) {
+            const missed = missedScheduledScrapes(scrapeDate, now);
+            if (missed >= 2) {
                 const when = `${dateStr}, ${timeStr} PT`;
                 return {
                     state: 'very-stale',
@@ -2619,7 +2691,7 @@
                     text: `Not updated since ${when} · overnight check missed`,
                 };
             }
-            if (stale) {
+            if (missed === 1) {
                 const when = `${dateStr}, ${timeStr} PT`;
                 return {
                     state: 'stale',
