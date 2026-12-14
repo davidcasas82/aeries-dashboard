@@ -2774,12 +2774,7 @@
                     delta_7d: row.delta_7d,
                     suggestedUrgency: row.urgency,
                 };
-                const aiClass = normalizeAiClass({
-                    snap: row.snap,
-                    do_tonight: row.do_tonight,
-                    class_name: row.course_name,
-                });
-                return enrichProfile(base, aiClass);
+                return base;
             }).sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
         }
 
