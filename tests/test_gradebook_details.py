@@ -4,6 +4,7 @@ import sys
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 
@@ -12,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import footer_fixtures as ff  # noqa: E402
+import glance  # noqa: E402
 import scraper  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -77,6 +79,160 @@ class ParseAssignmentRowsTests(unittest.TestCase):
         self.assertIsNone(scraper.safe_float("TX"))
         self.assertEqual(scraper.score_status_code("NA"), "NA")
         self.assertEqual(scraper.score_status_code("TX / "), "TX")
+
+
+def _gradebook_row(number, title, due, score_html, row_class="assignment-info"):
+    return f"""
+    <tr class="{row_class}">
+      <td>{number}<br>Date Assigned: 11/03/2026</td>
+      <td>{title}</td>
+      <td>Labs</td>
+      <td>{score_html}</td>
+      <td></td><td>/</td><td>10</td>
+      <td></td><td></td><td></td><td></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td>{due}</td>
+      <td></td>
+      <td></td>
+    </tr>
+    """
+
+
+class MissingCountPublishTests(unittest.TestCase):
+    """A class link that reads 4, and rows Aeries marked, stay missing after publish."""
+
+    maxDiff = None
+
+    def test_link_count_and_row_flag_reach_glance(self):
+        today = datetime(2026, 12, 14)
+        due = "12/01/2026"
+        marked = '<span class="MissingAssignment">&nbsp;</span>'
+        titles = [f"Lab check {n}" for n in range(1, 5)]
+        rows_html = [
+            _gradebook_row(n, title, due, marked)
+            for n, title in enumerate(titles, start=1)
+        ]
+        rows_html.append(_gradebook_row(5, "Warmup sheet", due, ""))
+        rows_html.append(_gradebook_row(
+            6, "Exit slip", due, "",
+            row_class="assignment-info NonMissingAssignment",
+        ))
+        soup = BeautifulSoup("<table>" + "".join(rows_html) + "</table>", "html.parser")
+        parsed_rows = scraper.parse_assignment_rows(soup)
+        classes = scraper.parse_class_summary([{
+            "Period": 3,
+            "CourseName": "Physics",
+            "TeacherName": "Teacher",
+            "Percent": "88.0",
+            "CurrentMark": "B",
+            "NumMissingAssignments": 0,
+            "MissingAssignments": '<a class="MissingAssignment"><span> 4 </span></a>',
+        }])
+        single_quote = scraper.parse_class_summary([{
+            "Period": 4,
+            "CourseName": "Physics Lab",
+            "TeacherName": "Teacher",
+            "Percent": "90.0",
+            "CurrentMark": "A",
+            "NumMissingAssignments": 0,
+            "MissingAssignments": "<a class='count MissingAssignment'>4</a>",
+        }])
+        not_missing = scraper.parse_class_summary([{
+            "Period": 5,
+            "CourseName": "Study Hall",
+            "TeacherName": "Teacher",
+            "Percent": "100.0",
+            "CurrentMark": "A",
+            "NumMissingAssignments": 0,
+            "MissingAssignments": '<a class="NonMissingAssignment"><span>0</span></a>',
+        }])
+        student = {
+            "name": "Student",
+            "sn": "1",
+            "classes": classes,
+            "assignments_by_class": [{
+                "class_name": "Physics",
+                "period": 3,
+                "assignments": parsed_rows,
+            }],
+            "class_trends": {},
+        }
+        with patch.object(scraper, "pacific_today_dt", return_value=today), \
+                patch.object(scraper, "pacific_today", return_value=today.date()):
+            picked = scraper.select_missing_assignments(parsed_rows, classes[0], today)
+            view = scraper.build_student_view(student)
+        view_row = view["classes"][0]
+        published = {
+            (a.get("description") or a.get("name")): a.get("aeries_missing", False)
+            for a in view_row["assignments"]
+        }
+        compact = {
+            row["description"]: "aeries_missing" in scraper._compact_assignment(row)
+            for row in parsed_rows
+        }
+        work = {
+            w["name"]: w["bucket"]
+            for w in glance.class_work_rows(view_row, today)
+        }
+        self.assertEqual(
+            {
+                "class_missing_count": classes[0]["missing_count"],
+                "single_quote_count": single_quote[0]["missing_count"],
+                "non_missing_count": not_missing[0]["missing_count"],
+                "parsed_flags": [(r["description"], r["aeries_missing"]) for r in parsed_rows],
+                "picked": [a["description"] for a in picked],
+                "view_missing_count": view_row["missing_count"],
+                "published_flags": published,
+                "compact_has_key": compact,
+                "glance_buckets": work,
+            },
+            {
+                "class_missing_count": 4,
+                "single_quote_count": 4,
+                "non_missing_count": 0,
+                "parsed_flags": [
+                    ("Lab check 1", True),
+                    ("Lab check 2", True),
+                    ("Lab check 3", True),
+                    ("Lab check 4", True),
+                    ("Warmup sheet", False),
+                    ("Exit slip", False),
+                ],
+                "picked": [
+                    "Lab check 1",
+                    "Lab check 2",
+                    "Lab check 3",
+                    "Lab check 4",
+                ],
+                "view_missing_count": 4,
+                "published_flags": {
+                    "Lab check 1": True,
+                    "Lab check 2": True,
+                    "Lab check 3": True,
+                    "Lab check 4": True,
+                    "Warmup sheet": False,
+                    "Exit slip": False,
+                },
+                "compact_has_key": {
+                    "Lab check 1": True,
+                    "Lab check 2": True,
+                    "Lab check 3": True,
+                    "Lab check 4": True,
+                    "Warmup sheet": False,
+                    "Exit slip": False,
+                },
+                "glance_buckets": {
+                    "Lab check 1": "missing",
+                    "Lab check 2": "missing",
+                    "Lab check 3": "missing",
+                    "Lab check 4": "missing",
+                    "Warmup sheet": "past_due",
+                    "Exit slip": "past_due",
+                },
+            },
+        )
 
 
 class ParseTotalsTests(unittest.TestCase):
