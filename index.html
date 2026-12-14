@@ -3438,9 +3438,9 @@
 
         function selectedStudent(doc, selected) {
             const students = (doc && doc.students) || [];
-            const want = selected == null ? '' : String(selected);
-            const hit = want ? students.find((student) => String(student && student.sn) === want) : null;
-            return hit || students[0] || null;
+            const want = selected == null ? '' : String(selected).trim();
+            if (!want) return students[0] || null;
+            return students.find((student) => String(student && student.sn) === want) || null;
         }
 
         function tagsFor(insights, sn) {
@@ -3644,12 +3644,15 @@
         }
 
         function renderHelpTab(student) {
-            const progRange = progressDoc && progressDoc.as_of
+            const hasProgForStudent = Boolean(progressDoc && selectedStudent(progressDoc, student && student.sn));
+            const progRange = hasProgForStudent && progressDoc && progressDoc.as_of
                 ? `Through <span class="nowrap">${esc(formatHumanDay(progressDoc.as_of))}</span>`
                 : 'Quarter history';
-            const progBody = progressDoc && Array.isArray(progressDoc.students) && progressDoc.students.length
+            const rawProgMarkup = hasProgForStudent
                 ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
-                : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';
+                : '';
+            const progBody = rawProgMarkup
+                || `<article class="card section-card"><p class="empty-msg">No progress history yet${student && student.name ? ` for ${esc(student.name)}` : ''}.</p></article>`;
 
             const sinceText = student && typeof student.since_yesterday === 'string'
                 ? student.since_yesterday.trim()
@@ -3677,7 +3680,8 @@
                         }
                         if (r.missingCount > 0) trendBits.push(`<span class="help-miss-pill">${esc(r.missingCount)} missing</span>`);
                         const catLine = r.weakestCat
-                            ? `<span class="ai-sub">Weakest category: ${esc(r.weakestCat.name)} (${esc(r.weakestCat.percent)}% · ${esc(r.weakestCat.weight)}% of grade)</span>`
+                            ? `<span class="ai-sub help-cat-line">Weakest category: <strong>${esc(r.weakestCat.name)}</strong></span>
+                               <span class="ai-sub help-cat-stats"><span class="nowrap">${esc(r.weakestCat.percent)}% avg</span> · <span class="nowrap">${esc(r.weakestCat.weight)}% of grade</span></span>`
                             : '';
                         return `<li>
                             <button type="button" class="attn-item help-class-row" data-glance="${esc(r.card.id)}">
@@ -3697,14 +3701,14 @@
                     ? `<ul class="help-topic-list" id="helpWeakTopicsList">${weakestTopics.map(t => {
                         const tone = gradeTone('', t.avgPct);
                         const badgeText = t.avgPct != null ? `${t.avgPct}% avg` : `${t.missing} missing`;
-                        const metaBits = [t.course];
-                        if (t.missing) metaBits.push(`${t.missing} missing`);
-                        if (t.low) metaBits.push(`${t.low} low-scored`);
+                        const metaParts = [`<span class="ai-sub">${esc(t.course)}</span>`];
+                        if (t.missing) metaParts.push(`<span class="help-miss-pill"><span class="nowrap">${esc(t.missing)} missing</span></span>`);
+                        if (t.low) metaParts.push(`<span class="weight-pill"><span class="nowrap">${esc(t.low)} low&#8209;scored</span></span>`);
                         return `<li class="help-topic-row">
                             <span class="score-pill ${tone}">${esc(badgeText)}</span>
                             <span>
                                 <span class="ai-title">${esc(t.topic)}</span>
-                                <span class="ai-sub">${esc(metaBits.join(' · '))}</span>
+                                <span class="ai-sub-row">${metaParts.join('')}</span>
                             </span>
                         </li>`;
                     }).join('')}</ul>`
@@ -3779,9 +3783,9 @@
                             </section>
                         </div>
                         <section class="card section-card" aria-label="Missing and low-scored work">
-                            <div class="sec-head">
-                                <h2>Missing &amp; low-scored work</h2>
-                                <span class="sec-meta" id="helpWorkCount">${helpWorkCount} ${helpWorkCount === 1 ? 'item' : 'items'}</span>
+                            <div class="sec-head help-work-head">
+                                <h2>Missing &amp; low&#8209;scored</h2>
+                                <span class="help-count-chip" id="helpWorkCount">${helpWorkCount} ${helpWorkCount === 1 ? 'item' : 'items'}</span>
                             </div>
                             ${workRowsHtml ? `<ul class="attn-list" id="helpWorkList">${workRowsHtml}</ul>` : '<p class="empty-msg">No missing or low-scored work right now.</p>'}
                         </section>

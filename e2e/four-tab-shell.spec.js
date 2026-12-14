@@ -785,15 +785,26 @@ test('Help tab works on direct ?tab=help load, student switch, and refresh witho
   await expect(page.locator('#glanceDrawerTitle')).toHaveText('Spanish 2');
   await page.locator('#glanceClose').click();
 
-  // 2. Switch to Student 2 while still on Help (Home still never rendered for Student 2)
+  // 2. Switch to Student 2 while still on Help (Home still never rendered for Student 2;
+  //    progressDoc only has Student 1, so Student 2 must NOT see Student 1's progress or graphs!)
   await page.locator('#kidSwitch button', { hasText: 'Student 2' }).click();
   await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
   await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(1);
   await expect(page.locator('#helpWeakClassesList')).toContainText('Geometry');
+  await expect(page.locator('#inlineProgress')).toContainText('No progress history yet for Student 2.');
+  await expect(page.locator('#inlineProgress')).not.toContainText('Physics dropped');
+  await expect(page.locator('#inlineProgress svg.spark')).toHaveCount(0);
+
+  // Switch to Home for Student 2 -> must NOT borrow Student 1's Was/now lines either
+  await page.locator('#tabNav [data-tab="home"]').click();
+  await expect(page.locator('#mainContent')).not.toContainText('Was 87%');
+  await expect(page.locator('#mainContent')).not.toContainText('Was 89.6%');
+  await page.locator('#tabNav [data-tab="help"]').click();
 
   // 3. Refresh while on Help -> updates Weakest classes from fresh payload
   await page.locator('#refreshBtn').click();
   await expect(page.locator('#helpWeakClassesList')).toContainText('World History');
   await expect(page.locator('#helpWeakClassesList')).not.toContainText('Geometry');
   await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
+  await expect(page.locator('#inlineProgress')).toContainText('No progress history yet for Student 2.');
 });
