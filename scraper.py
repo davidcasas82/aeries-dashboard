@@ -7,6 +7,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 
 import requests
@@ -718,11 +719,75 @@ def switch_student(session, school_code, student_sn):
     )
     if field is None:
         print("::warning::student switch could not confirm the active student (field not on page)")
-        return True
+        return _SwitchResult(False, resp.text or "")
     shown = str(field.get("value") or "").strip()
     if shown != str(student_sn):
         raise ScrapeError("student switch did not change the active student")
-    return True
+    return _SwitchResult(True)
+
+
+class _SwitchResult:
+    def __init__(self, confirmed, html=""):
+        self.confirmed = confirmed
+        self.html = html
+
+
+_HEADER_ID_RE = re.compile(r"student[-_ ]?id", re.I)
+_HEADER_NAME_RE = re.compile(r"student[-_ ]?name", re.I)
+
+
+def _header_bits(el):
+    classes = el.get("class") or []
+    return " ".join([el.get("id") or "", " ".join(classes)])
+
+
+def header_identity(html, student):
+    soup = BeautifulSoup(html or "", "html.parser")
+    sn = str((student or {}).get("sn") or "").strip()
+    name = str((student or {}).get("name") or "").strip()
+    for el in soup.find_all(True):
+        bits = _header_bits(el)
+        text = el.get_text(" ", strip=True)
+        value = str(el.get("value") or "").strip()
+        if _HEADER_ID_RE.search(bits):
+            token = value or text
+            if not token:
+                continue
+            if sn and token == sn:
+                return "match"
+            return "mismatch"
+        named = _HEADER_NAME_RE.search(bits) or el.name in ("h1", "h2")
+        if not named or not text:
+            continue
+        if name and text == name:
+            return "match"
+        if _HEADER_NAME_RE.search(bits):
+            return "mismatch"
+    return "absent"
+
+
+def _course_set(classes):
+    names = set()
+    for row in classes or []:
+        raw = str((row or {}).get("course_name") or "").strip()
+        name = re.sub(r"\s+", " ", raw).casefold()
+        if name:
+            names.add(name)
+    return names
+
+
+def slot_identity_ok(pages, student, classes, prior):
+    saw_match = False
+    for html in pages or []:
+        verdict = header_identity(html, student)
+        if verdict == "mismatch":
+            return False
+        if verdict == "match":
+            saw_match = True
+    if saw_match:
+        return True
+    expected = _course_set((prior or {}).get("classes"))
+    return bool(expected) and expected == _course_set(classes)
 
 
 def fetch_class_summary(session):
@@ -1473,11 +1538,13 @@ def _parse_totals_logged(soup, ordinal, count):
     return totals
 
 
-def fetch_all_assignments(session, summary_listed_classes=False):
+def fetch_all_assignments(session, summary_listed_classes=False, header_pages=None):
     """Fetch assignments for current-term classes via GradebookDetails postback."""
     entries = []
     for page in iter_gradebook_class_pages(
-        session, summary_listed_classes=summary_listed_classes
+        session,
+        summary_listed_classes=summary_listed_classes,
+        header_pages=header_pages,
     ):
         soup = page["soup"]
         entries.append(_assignment_group_entry(
@@ -1505,12 +1572,15 @@ def _gradebook_postback_ok(resp):
     return resp.status_code == 200 and len(resp.text or "") > 500
 
 
-def iter_gradebook_class_pages(session, summary_listed_classes=False):
+def iter_gradebook_class_pages(session, summary_listed_classes=False, header_pages=None):
     """Yield one GradebookDetails page per current-term class.
 
     Each item: label, ordinal, count, soup, raw text, and is_async (an UpdatePanel delta).
+    The opening document, which still has the page header, is appended to header_pages.
     """
     resp = session.get(f"{BASE_URL}/student/GradebookDetails.aspx")
+    if header_pages is not None:
+        header_pages.append(resp.text or "")
     final_url = resp.url or ""
     if "LoginParent" in final_url:
         raise ScrapeError("GradebookDetails returned the login page")
@@ -4312,6 +4382,117 @@ def attach_ui_trend_fields(student_data, history_context, aeries_series_by_class
     return student_data
 
 
+_MISSING_LINK_RE = re.compile(r"(?:^|[?&])Missing=1(?:&|$)", re.I)
+
+
+def missing_list_href(html):
+    soup = BeautifulSoup(str(html or ""), "html.parser")
+    for el in soup.find_all("a"):
+        if not _has_missing_assignment_class(el):
+            continue
+        href = (el.get("href") or "").strip()
+        if href and _MISSING_LINK_RE.search(href):
+            return href
+    return ""
+
+
+def _assignment_number(row):
+    return str((row or {}).get("number") or "").strip()
+
+
+def _name_due_key(row):
+    name = re.sub(r"\s+", " ", str((row or {}).get("description") or "").strip()).casefold()
+    due = str((row or {}).get("due_date") or "").strip()
+    if not name:
+        return None
+    return (name, due)
+
+
+def _unscored_missing_flags(assignments):
+    return sum(
+        1 for row in assignments or []
+        if row.get("aeries_missing") and row.get("points_earned") is None
+    )
+
+
+def _flag_listed_missing(assignments, listed):
+    by_number = {}
+    by_name = {}
+    for row in assignments or []:
+        number = _assignment_number(row)
+        if number:
+            by_number.setdefault(number, []).append(row)
+        key = _name_due_key(row)
+        if key:
+            by_name.setdefault(key, []).append(row)
+    matched = []
+    used = set()
+    for item in listed or []:
+        hit = None
+        number = _assignment_number(item)
+        if number:
+            for row in by_number.get(number, []):
+                if id(row) not in used:
+                    hit = row
+                    break
+        if hit is None:
+            key = _name_due_key(item)
+            if key:
+                for row in by_name.get(key, []):
+                    if id(row) not in used:
+                        hit = row
+                        break
+        if hit is None:
+            continue
+        used.add(id(hit))
+        hit["aeries_missing"] = True
+        matched.append(hit)
+    return matched
+
+
+def _warn_missing_count(class_name, flagged, expected):
+    print(f"::warning::missing assignments for {class_name}: flagged {flagged} of {expected}")
+
+
+def _fetch_missing_rows(session, href):
+    url = urljoin(f"{BASE_URL}/student/", href)
+    resp = session.get(url, allow_redirects=True, timeout=DEFAULT_HTTP_TIMEOUT)
+    final = resp.url or ""
+    if resp.status_code != 200 or "LoginParent" in final:
+        return None
+    return parse_assignment_rows(BeautifulSoup(resp.text or "", "html.parser"))
+
+
+def apply_missing_flags(session, classes, groups):
+    for class_meta in classes or []:
+        try:
+            expected = int((class_meta or {}).get("missing_count") or 0)
+        except (TypeError, ValueError):
+            expected = 0
+        if expected <= 0:
+            continue
+        name = ((class_meta or {}).get("course_name") or "").strip() or "class"
+        matched_groups, _periods = match_class_groups(groups, class_meta, classes)
+        assignments = []
+        for group in matched_groups:
+            assignments.extend(group.get("assignments") or [])
+        href = missing_list_href((class_meta or {}).get("missing_assignments"))
+        listed = None
+        if href:
+            try:
+                listed = _fetch_missing_rows(session, href)
+            except (requests.RequestException, ScrapeError):
+                listed = None
+        if not listed or len(listed) > expected:
+            _warn_missing_count(name, _unscored_missing_flags(assignments), expected)
+            continue
+        for row in _flag_listed_missing(assignments, listed):
+            annotate_assignment_status(row)
+        flagged = _unscored_missing_flags(assignments)
+        if flagged != expected:
+            _warn_missing_count(name, flagged, expected)
+
+
 def aeries_missing_count(class_meta):
     try:
         n = int((class_meta or {}).get("missing_count") or 0)
@@ -5576,7 +5757,7 @@ def scrape_all():
         prior = previous_by_sn.get(str(student["sn"])) or {}
         print(f"Fetching data for {label}...")
         try:
-            switch_student(session, student["school_code"], student["sn"])
+            switched = switch_student(session, student["school_code"], student["sn"])
 
             # Class summary (grades overview)
             raw_summary = fetch_class_summary(session)
@@ -5588,9 +5769,22 @@ def scrape_all():
             listed_classes = any(
                 (row.get("course_name") or "").strip() for row in classes
             )
+            header_pages = []
             class_assignments = fetch_all_assignments(
-                session, summary_listed_classes=listed_classes
+                session,
+                summary_listed_classes=listed_classes,
+                header_pages=header_pages,
             )
+            apply_missing_flags(session, classes, class_assignments)
+            if not getattr(switched, "confirmed", True):
+                pages = [getattr(switched, "html", "") or ""]
+                pages.extend(header_pages)
+                if not slot_identity_ok(pages, student, classes, prior):
+                    print(
+                        "::warning::student identity could not be confirmed; "
+                        "this slot was not published"
+                    )
+                    raise ScrapeError("student identity could not be confirmed")
             attach_gradebook_insights(classes, class_assignments)
             total_assignments = sum(len(ca["assignments"]) for ca in class_assignments)
             totals_n = sum(1 for ca in class_assignments if ca.get("totals"))
