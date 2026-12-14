@@ -144,6 +144,70 @@ class MissingListTests(unittest.TestCase):
         picked = scraper.select_missing_assignments(assignments, classes[0], TODAY)
         self.assertEqual(picked, [])
 
+    def test_a_colliding_number_with_a_different_name_flags_nothing(self):
+        assignments = _parse([_row(1, "Lab check 1", DUE)])
+        classes, groups = _physics(assignments, count=1, html=LINK.replace(">4<", ">1<"))
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table([_row(1, "Warmup sheet", DUE)]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups)
+        text = out.getvalue()
+        self.assertFalse(assignments[0]["aeries_missing"])
+        self.assertIn("a list number did not match the assignment name", text)
+        self.assertNotIn("Lab check", text)
+        self.assertNotIn("Warmup sheet", text)
+
+    def test_a_disagreeing_number_falls_through_to_the_name_and_due_date(self):
+        assignments = _parse([
+            _row(1, "Lab check 1", DUE),
+            _row(9, "Warmup sheet", DUE),
+        ])
+        classes, groups = _physics(assignments, count=1, html=LINK.replace(">4<", ">1<"))
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table([_row(1, "Warmup sheet", DUE)]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups)
+        self.assertEqual(
+            [(row["description"], row["aeries_missing"]) for row in assignments],
+            [("Lab check 1", False), ("Warmup sheet", True)],
+        )
+        self.assertIn("a list number did not match the assignment name", out.getvalue())
+
+    def test_a_malformed_link_warns_and_flags_nothing(self):
+        assignments = _parse([_row(1, "Lab check 1", DUE)])
+        html = '<a class="MissingAssignment" href="http://[::1?Missing=1"><span>1</span></a>'
+        classes, groups = _physics(assignments, count=1, html=html)
+        session = mock.Mock()
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups)
+        session.get.assert_not_called()
+        self.assertFalse(assignments[0]["aeries_missing"])
+        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 1", out.getvalue())
+
+    def test_a_link_on_another_host_warns_and_flags_nothing(self):
+        assignments = _parse([_row(1, "Lab check 1", DUE)])
+        html = (
+            '<a class="MissingAssignment" '
+            'href="https://evil.example/Widgets/ClassSummary/RedirectToGradebook?Missing=1">'
+            '<span>1</span></a>'
+        )
+        classes, groups = _physics(assignments, count=1, html=html)
+        session = mock.Mock()
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups)
+        session.get.assert_not_called()
+        self.assertFalse(assignments[0]["aeries_missing"])
+        self.assertIn("::warning::missing assignments for Physics: flagged 0 of 1", out.getvalue())
+        self.assertNotIn("evil.example", out.getvalue())
+
     def test_widget_count_without_a_list_does_not_flag_rows(self):
         assignments = _parse([_row(1, "Lab check 1", DUE)])
         classes, groups = _physics(
