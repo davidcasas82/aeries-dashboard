@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -323,7 +324,10 @@ class RemotePriorTests(unittest.TestCase):
 
     def _assert_log_is_clean(self, text):
         for token in ("Student 1", "Student 2", "s1", "s2"):
-            self.assertNotIn(token, text)
+            self.assertIsNone(
+                re.search(rf"(?<!\w){re.escape(token)}(?!\w)", text),
+                token,
+            )
 
     def _run_portal(self, portal):
         with mock.patch.object(scraper, "login", return_value=portal.session), \
@@ -440,6 +444,15 @@ class RemotePriorTests(unittest.TestCase):
         self.assertEqual(by_sn["s1"]["name"], "Student 1")
         self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
         self.assertEqual(by_sn["s2"]["name"], "Student 2")
+        saved = json.loads(self.output_path.read_text())
+        saved_by_sn = {student["sn"]: student for student in saved["students"]}
+        self.assertEqual(saved_by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(saved_by_sn["s2"]["classes"][0]["course_name"], "Art")
+
+    def test_a_temp_path_is_not_read_as_a_student_id(self):
+        self._assert_log_is_clean("Data written to /tmp/tmp5s1oizfz\n")
+        with self.assertRaises(AssertionError):
+            self._assert_log_is_clean("active student s1\n")
 
     def _physics_summary(self, course, percent):
         return [{

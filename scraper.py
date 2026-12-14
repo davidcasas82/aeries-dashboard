@@ -7,7 +7,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import requests
@@ -4400,8 +4400,12 @@ def _assignment_number(row):
     return str((row or {}).get("number") or "").strip()
 
 
+def _norm_title(row):
+    return re.sub(r"\s+", " ", str((row or {}).get("description") or "").strip()).casefold()
+
+
 def _name_due_key(row):
-    name = re.sub(r"\s+", " ", str((row or {}).get("description") or "").strip()).casefold()
+    name = _norm_title(row)
     due = str((row or {}).get("due_date") or "").strip()
     if not name:
         return None
@@ -4427,14 +4431,19 @@ def _flag_listed_missing(assignments, listed):
             by_name.setdefault(key, []).append(row)
     matched = []
     used = set()
+    number_disagreed = False
     for item in listed or []:
         hit = None
         number = _assignment_number(item)
+        listed_name = _norm_title(item)
         if number:
             for row in by_number.get(number, []):
-                if id(row) not in used:
+                if id(row) in used:
+                    continue
+                if listed_name and listed_name == _norm_title(row):
                     hit = row
                     break
+                number_disagreed = True
         if hit is None:
             key = _name_due_key(item)
             if key:
@@ -4447,15 +4456,30 @@ def _flag_listed_missing(assignments, listed):
         used.add(id(hit))
         hit["aeries_missing"] = True
         matched.append(hit)
-    return matched
+    return matched, number_disagreed
 
 
 def _warn_missing_count(class_name, flagged, expected):
     print(f"::warning::missing assignments for {class_name}: flagged {flagged} of {expected}")
 
 
-def _fetch_missing_rows(session, href):
+def _missing_list_url(href):
     url = urljoin(f"{BASE_URL}/student/", href)
+    parts = urlsplit(url)
+    host = (parts.hostname or "").casefold()
+    allowed = (urlsplit(BASE_URL).hostname or "").casefold()
+    if parts.scheme not in ("http", "https") or host != allowed:
+        return None
+    return url
+
+
+def _fetch_missing_rows(session, href):
+    try:
+        url = _missing_list_url(href)
+    except ValueError:
+        return None
+    if not url:
+        return None
     resp = session.get(url, allow_redirects=True, timeout=DEFAULT_HTTP_TIMEOUT)
     final = resp.url or ""
     if resp.status_code != 200 or "LoginParent" in final:
@@ -4486,7 +4510,13 @@ def apply_missing_flags(session, classes, groups):
         if not listed or len(listed) > expected:
             _warn_missing_count(name, _unscored_missing_flags(assignments), expected)
             continue
-        for row in _flag_listed_missing(assignments, listed):
+        matched, number_disagreed = _flag_listed_missing(assignments, listed)
+        if number_disagreed:
+            print(
+                f"::warning::missing assignments for {name}: "
+                "a list number did not match the assignment name"
+            )
+        for row in matched:
             annotate_assignment_status(row)
         flagged = _unscored_missing_flags(assignments)
         if flagged != expected:
