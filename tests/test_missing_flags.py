@@ -1,9 +1,3 @@
-"""Missing-list matching and the second student-identity check.
-
-Fixtures use fake class names and fake assignment titles. No student names,
-student numbers, grades from a real portal, PINs, or tokens.
-"""
-
 import io
 import sys
 import unittest
