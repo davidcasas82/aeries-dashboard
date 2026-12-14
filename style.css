@@ -527,23 +527,11 @@ svg.ico{
   font-weight:800;
   color:var(--g);
 }
-.cc-body{display:grid;gap:.2rem;min-width:0;overflow:hidden}
-.cc-body h3{
-  font-size:var(--fs-title);
-  font-weight:700;
-  line-height:1.2;
-  min-width:0;
-  display:-webkit-box;
-  -webkit-line-clamp:2;
-  -webkit-box-orient:vertical;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  overflow-wrap:break-word;
-}
+.cc-body{display:grid;gap:.2rem;min-width:0}
+.cc-body h3{font-size:var(--fs-title);font-weight:700;line-height:1.2}
 .cc-foot{
   grid-column:2 / -1;
   display:grid;
-  grid-template-columns:minmax(0,1fr);
   gap:.2rem;
   min-width:0;
 }
@@ -579,6 +567,8 @@ svg.ico{
   white-space:nowrap;
 }
 @media (pointer: fine) and (min-width: 900px){
+  .cc-body h3{min-width:0;overflow-wrap:break-word}
+  .cc-foot{grid-template-columns:minmax(0,1fr)}
   .cc-pct{justify-self:end;align-self:start}
   .cc-was{
     white-space:normal;
@@ -586,6 +576,7 @@ svg.ico{
     line-height:1.25;
     min-width:0;
   }
+  .prog-trend .name{min-width:0;overflow-wrap:break-word}
 }
 .cc-was.up{color:var(--up)}
 .cc-was.down{color:var(--down)}
@@ -951,7 +942,7 @@ svg.ico{
   gap:.65rem;
   flex-wrap:wrap;
 }
-.prog-trend .name{font-size:var(--fs-title);font-weight:700;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.prog-trend .name{font-size:var(--fs-title);font-weight:700;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .prog-trend .grade{font-size:1.35rem;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prog-trend .note-line{font-size:var(--fs-meta);color:var(--text-muted);line-height:1.35}
 .prog-trend-chart{display:grid;gap:.2rem}

@@ -1219,6 +1219,18 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
           upcoming: [], recent: [], assignments: [],
         },
+        {
+          period: 5, course_name: 'Advancement Via Individual Determination Seminar', teacher: 'Teacher E', percent: '94', mark: 'A',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [94.0, 94.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 6, course_name: 'APEnvironmentalScienceHonors', teacher: 'Teacher F', percent: '89', mark: 'B+',
+          urgency: 'ok', delta_7d: 0.0, pct_history: [89.0, 89.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
       ];
 
       await page.route('**/v1/grades/latest', (route) =>
@@ -1280,7 +1292,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
       await page.goto('/');
       await page.locator('#pinInput').fill(FIXTURE_PIN);
       await page.locator('#unlockBtn').click();
-      await expect(page.locator('.class-card')).toHaveCount(4);
+      await expect(page.locator('.class-card')).toHaveCount(6);
       await expect(page.locator('.cc-was', { hasText: 'was C 76% Dec 9 → now C 74%' })).toBeVisible();
       await expect(page.locator('.cc-was', { hasText: 'was C 77% Dec 10 → now C 76%' })).toBeVisible();
 
@@ -1295,47 +1307,96 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           const title = card.querySelector('.cc-body h3');
           const pct = card.querySelector('.cc-pct');
           const course = title ? title.textContent.trim() : '(unknown)';
-          if (isFine && card.scrollWidth > card.clientWidth + 1.5) {
-            issues.push(`card horizontal overflow on "${course}" (${Math.round(card.scrollWidth - card.clientWidth)}px)`);
-          }
-          const checkEls = isFine
-            ? '.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-was, .cc-meta'
-            : '.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-meta';
-          for (const el of card.querySelectorAll(checkEls)) {
-            const r = el.getBoundingClientRect();
-            if (r.width <= 0 || r.height <= 0) continue;
-            if (r.right > cr.right + 1.5) {
-              issues.push(`"${el.className || el.tagName}" overflows right edge of "${course}" by ${Math.round(r.right - cr.right)}px`);
+          // Class titles must ALWAYS show in full on every screen (never clamped or ellipsized)
+          if (title) {
+            const ts = getComputedStyle(title);
+            if (ts.webkitLineClamp && ts.webkitLineClamp !== 'none') {
+              issues.push(`title is line-clamped on "${course}" (${ts.webkitLineClamp})`);
             }
-            if (r.left < cr.left - 1.5) {
-              issues.push(`"${el.className || el.tagName}" overflows left edge of "${course}" by ${Math.round(cr.left - r.left)}px`);
+            if (ts.textOverflow === 'ellipsis') {
+              issues.push(`title has ellipsis on "${course}"`);
             }
-            if (r.bottom > cr.bottom + 1.5) {
-              issues.push(`"${el.className || el.tagName}" overflows bottom edge of "${course}" by ${Math.round(r.bottom - cr.bottom)}px`);
-            }
-            if (isFine && el.tagName !== 'H3' && el.scrollWidth > el.clientWidth + 1.5) {
-              issues.push(`"${el.className || el.tagName}" clipped horizontally in "${course}" (${Math.round(el.scrollWidth - el.clientWidth)}px)`);
+            if (title.scrollHeight > title.clientHeight + 1.5) {
+              issues.push(`title is clipped vertically on "${course}" (scrollH=${Math.round(title.scrollHeight)}, clientH=${Math.round(title.clientHeight)})`);
             }
           }
-          if (title && pct) {
-            const tr = title.getBoundingClientRect();
-            const pr = pct.getBoundingClientRect();
-            const verticallyOverlaps = tr.top < pr.bottom - 1 && pr.top < tr.bottom - 1;
-            if (verticallyOverlaps && tr.right > pr.left + 0.5) {
-              issues.push(`title overlaps % on "${course}" (titleRight=${Math.round(tr.right)}, pctLeft=${Math.round(pr.left)})`);
+          if (isFine) {
+            if (card.scrollWidth > card.clientWidth + 1.5) {
+              issues.push(`card horizontal overflow on "${course}" (${Math.round(card.scrollWidth - card.clientWidth)}px)`);
             }
-          }
-          if (isFine && title) {
-            const lh = parseFloat(getComputedStyle(title).lineHeight) || 24;
-            const tr = title.getBoundingClientRect();
-            if (tr.height > lh * 2 + 3) {
-              issues.push(`title wrapped past 2 lines on "${course}" (height=${Math.round(tr.height)}px, 2*lh=${Math.round(lh * 2)}px)`);
+            for (const el of card.querySelectorAll('.ring, .cc-body, .cc-body h3, .trend, .cc-pct, .cc-foot, .cc-was, .cc-meta')) {
+              const r = el.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) continue;
+              if (r.right > cr.right + 1.5) {
+                issues.push(`"${el.className || el.tagName}" overflows right edge of "${course}" by ${Math.round(r.right - cr.right)}px`);
+              }
+              if (r.left < cr.left - 1.5) {
+                issues.push(`"${el.className || el.tagName}" overflows left edge of "${course}" by ${Math.round(cr.left - r.left)}px`);
+              }
+              if (r.bottom > cr.bottom + 1.5) {
+                issues.push(`"${el.className || el.tagName}" overflows bottom edge of "${course}" by ${Math.round(r.bottom - cr.bottom)}px`);
+              }
+              if (el.scrollWidth > el.clientWidth + 1.5) {
+                issues.push(`"${el.className || el.tagName}" clipped horizontally in "${course}" (${Math.round(el.scrollWidth - el.clientWidth)}px)`);
+              }
+            }
+            if (title && pct) {
+              const tr = title.getBoundingClientRect();
+              const pr = pct.getBoundingClientRect();
+              const verticallyOverlaps = tr.top < pr.bottom - 1 && pr.top < tr.bottom - 1;
+              if (verticallyOverlaps && tr.right > pr.left + 0.5) {
+                issues.push(`title overlaps % on "${course}" (titleRight=${Math.round(tr.right)}, pctLeft=${Math.round(pr.left)})`);
+              }
             }
           }
         }
         return issues;
       }, vc.fine);
       expect(geometryIssues).toEqual([]);
+
+      // At 1280x800 laptop, verify 'Int Eng&Marktg' is not truncated and neither 'Eng' nor 'Marktg' breaks mid-word
+      if (vc.name === 'laptop-1280x800') {
+        const wordWrapCheck = await page.evaluate(() => {
+          const h3 = [...document.querySelectorAll('.class-card .cc-body h3')]
+            .find((el) => el.textContent.trim() === 'Int Eng&Marktg');
+          if (!h3) return { found: false };
+          const textNodes = [];
+          const walker = document.createTreeWalker(h3, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walker.nextNode())) textNodes.push(n);
+          const tokenLines = (word) => {
+            for (const tn of textNodes) {
+              const idx = tn.textContent.indexOf(word);
+              if (idx !== -1) {
+                const r = document.createRange();
+                r.setStart(tn, idx);
+                r.setEnd(tn, idx + word.length);
+                const rects = Array.from(r.getClientRects()).filter((b) => b.width > 0 && b.height > 0);
+                const ys = [];
+                for (const b of rects) {
+                  if (!ys.some((y) => Math.abs(y - b.top) < 4)) ys.push(b.top);
+                }
+                return ys.length;
+              }
+            }
+            return 0;
+          };
+          return {
+            found: true,
+            text: h3.textContent.trim(),
+            clipped: h3.scrollHeight > h3.clientHeight + 1.5 || h3.scrollWidth > h3.clientWidth + 1.5,
+            engLines: tokenLines('Eng'),
+            marktgLines: tokenLines('Marktg'),
+          };
+        });
+        expect(wordWrapCheck).toEqual({
+          found: true,
+          text: 'Int Eng&Marktg',
+          clipped: false,
+          engLines: 1,
+          marktgLines: 1,
+        });
+      }
 
       // Guard exact phone (390x844 touch) and car (1920x1080 touch) baseline values from main
       if (vc.name === 'phone-390x844' || vc.name === 'car-1920x1080') {
@@ -1345,6 +1406,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           const firstTitle = cards[0].querySelector('.cc-body h3');
           const firstPct = cards[0].querySelector('.cc-pct');
           const firstWas = cards[0].querySelector('.cc-was');
+          const avidCard = cards.find((c) => c.querySelector('.cc-body h3').textContent.includes('Advancement Via'));
           const tabNav = document.getElementById('tabNav');
           return {
             h1Fs: parseFloat(getComputedStyle(h1).fontSize),
@@ -1353,6 +1415,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
             wasFs: parseFloat(getComputedStyle(firstWas).fontSize),
             card0H: Math.round(cards[0].getBoundingClientRect().height),
             card1H: Math.round(cards[1].getBoundingClientRect().height),
+            avidH: Math.round(avidCard.getBoundingClientRect().height),
             wasBottom: firstWas.getBoundingClientRect().bottom,
             tabNavTop: tabNav.getBoundingClientRect().top,
           };
@@ -1364,6 +1427,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           expect(baseline.wasFs).toBeCloseTo(17, 1);
           expect(baseline.card0H).toBeLessThanOrEqual(172);
           expect(baseline.card1H).toBeLessThanOrEqual(172);
+          expect(baseline.avidH).toBeGreaterThanOrEqual(180);
           expect(baseline.wasBottom, 'first card was/now line must not be covered by bottom tab bar at 390').toBeLessThanOrEqual(baseline.tabNavTop);
         } else {
           expect(baseline.h1Fs).toBeCloseTo(55, 1);
@@ -1372,6 +1436,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           expect(baseline.wasFs).toBeCloseTo(20.779, 1);
           expect(baseline.card0H).toBeLessThanOrEqual(178);
           expect(baseline.card1H).toBeLessThanOrEqual(178);
+          expect(baseline.avidH).toBeGreaterThanOrEqual(225);
         }
       }
 

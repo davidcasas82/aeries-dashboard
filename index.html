@@ -417,6 +417,10 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function formatCourseTitle(name) {
+            return esc(name).replace(/(&amp;|\/)(?=\S)/g, '$1<wbr>');
+        }
+
         function pacificToday() {
             const parts = new Date().toLocaleDateString('en-US', {
                 timeZone: 'America/Los_Angeles',
@@ -3214,7 +3218,7 @@
                         <span class="letter">${esc(card.mark || '—')}</span>
                     </span>
                     <span class="cc-body">
-                        <h3>${esc(card.course)}</h3>
+                        <h3>${formatCourseTitle(card.course)}</h3>
                         <span class="trend ${dir}">${trendSvg(dir)}${esc(trendLabel)}</span>
                     </span>
                     <span class="cc-pct">${pctDisplay}</span>
