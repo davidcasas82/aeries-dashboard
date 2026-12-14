@@ -308,9 +308,9 @@ svg.ico{
 
 /* ── Needs attention ── */
 .attn{
-  padding:.6rem .9rem .7rem;
+  padding:.5rem .9rem .6rem;
   display:grid;
-  gap:.4rem;
+  gap:.35rem;
 }
 .chips{
   display:grid;
@@ -351,16 +351,19 @@ svg.ico{
 .attn-item{
   display:grid;
   grid-template-columns:auto minmax(0,1fr) auto;
-  gap:.7rem;
+  gap:.65rem;
   align-items:center;
-  min-height:3.1rem;
-  padding:.3rem .25rem;
+  min-height:2.95rem;
+  padding:.24rem .25rem;
   width:100%;
 }
 .attn .ai-sub{
-  white-space:nowrap;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
   overflow:hidden;
-  text-overflow:ellipsis;
+  white-space:normal;
+  line-height:1.25;
 }
 .date-tile{
   width:3.4rem;
@@ -792,6 +795,62 @@ svg.ico{
   background:var(--accent-soft);
   color:var(--accent);
 }
+
+/* ── Help overview (where each student needs help) ── */
+.help-overview{display:grid;gap:var(--gap)}
+.help-two-col{display:grid;gap:var(--gap)}
+.help-delta{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  white-space:nowrap;
+}
+.help-delta.down{background:var(--missing-bg);color:var(--missing)}
+.help-delta.up{background:var(--grade-a-bg);color:var(--grade-a)}
+.help-miss-pill{
+  display:inline-flex;
+  align-items:center;
+  padding:.05rem .45rem;
+  border-radius:99px;
+  font-size:var(--fs-meta);
+  font-weight:800;
+  background:var(--missing-bg);
+  color:var(--missing);
+  white-space:nowrap;
+}
+.help-topic-list{display:grid;margin:0 -.25rem}
+.help-topic-list li+li{border-top:1px solid var(--border)}
+.help-topic-row{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:.75rem;
+  align-items:center;
+  min-height:3.25rem;
+  padding:.45rem .25rem;
+}
+.help-work-head{
+  flex-wrap:nowrap;
+  align-items:center;
+}
+.help-work-head h2{min-width:0}
+.help-count-chip{
+  display:inline-flex;
+  align-items:center;
+  padding:.15rem .65rem;
+  border-radius:99px;
+  background:var(--surface-2);
+  color:var(--text-muted);
+  font-size:var(--fs-meta);
+  font-weight:700;
+  white-space:nowrap;
+  flex:none;
+}
+.help-cat-line{margin-top:.15rem}
+.help-cat-line strong{color:var(--text);font-weight:700}
+.help-cat-stats{margin-top:.04rem}
 
 /* ── Inline Progress & history (Help tab) ── */
 .progress-stack{display:grid;gap:var(--gap)}
@@ -1306,6 +1365,7 @@ svg.ico{
   .chips{grid-template-columns:repeat(3,minmax(0,12rem))}
   .page-head,.attn,.classes,.notes,.keycard{order:0}
   .prog-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .help-two-col{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 /* ── Car / Large display >= 1700px ── */

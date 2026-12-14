@@ -467,10 +467,23 @@ for (const vp of VIEWPORTS) {
     }
     await page.locator('#workSheetClose').click();
 
-    // Test Help tab -> ALL inline Progress features + scroll reset on class drill-in
+    // Test Help tab -> Slice 6 needs-help overview + ALL inline Progress features + scroll reset on class drill-in
     await page.locator('#tabNav [data-tab="help"]').click();
     await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
     await expect(page.getByText('Through Sun, Dec 13')).toBeVisible();
+    await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
+    // Summary counts match rendered Weakest classes, Missing, and Low-scored lists
+    await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('3');
+    await expect(page.locator('[data-help-stat="missing"] b')).toHaveText('1');
+    await expect(page.locator('[data-help-stat="low"] b')).toHaveText('2');
+    await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWeakTopicsList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWorkList > li')).toHaveCount(3);
+    await expect(page.locator('#helpWorkCount')).toHaveText('3 items');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('La Comida');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('Unit 3: Energy');
+    await expect(page.locator('#helpWeakTopicsList')).toContainText('Linear Systems');
+    // Existing Progress features intact
     await expect(page.locator('#inlineProgress svg.spark circle').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-trend .prog-axis').first()).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-flag-tag', { hasText: 'Multi-week decline' })).toBeVisible();
@@ -478,12 +491,24 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#inlineProgress .prog-hit', { hasText: 'down 3.0 pts' })).toBeVisible();
     await expect(page.locator('#inlineProgress .prog-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
     await expect(page.getByText('Earlier moves')).toBeVisible();
-    await page.locator('#settingsBtn').click();
-    await expect(page.locator('#settingsOverlay')).toBeVisible();
-    await page.locator('#settingsClose').click();
+    await expect(page.locator('.year-bar-track')).toBeVisible();
     if (!vp.desktop) {
       await assertMinFontSize(page, 17);
     }
+    if (process.env.CAPTURE_ARTIFACTS === '1') {
+      fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+      await page.waitForTimeout(320);
+      await page.screenshot({ path: path.join(ARTIFACT_DIR, `slice6-help-${vp.name}.png`), fullPage: false });
+    }
+    // Tapping a missing/low-scored work item opens Assignment sheet
+    await page.locator('#helpWorkList .help-work-row', { hasText: 'Vocab Quiz 1' }).click();
+    await expect(page.locator('#workSheet')).toHaveClass(/open/);
+    await expect(page.locator('#workSheetTitle')).toHaveText('Vocab Quiz 1');
+    await page.locator('#workSheetClose').click();
+
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#settingsOverlay')).toBeVisible();
+    await page.locator('#settingsClose').click();
 
     // Scroll down then drill into Physics class progress view -> scroll resets to top
     await page.evaluate(() => { document.getElementById('scrollArea').scrollTop = 260; });
@@ -674,4 +699,112 @@ test('Done feed reads history.completed and history.scored_on from live work doc
   await expect(
     page.locator('#mainContent .done-row', { hasText: 'Later Due Finished Earlier' }).locator('.done-lead'),
   ).toContainText('Graded Wed, Dec 9');
+});
+
+test('Help tab works on direct ?tab=help load, student switch, and refresh without Home rendering', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountSyntheticRoutes(page);
+
+  let refreshCount = 0;
+  const student2Initial = {
+    sn: '1002',
+    name: 'Student 2',
+    classes: [
+      { period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '71', mark: 'C-' },
+      { period: 2, course_name: 'Art Studio', teacher: 'Teacher H', percent: '96', mark: 'A' },
+    ],
+    view: {
+      classes: [
+        {
+          period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '71', mark: 'C-',
+          urgency: 'watch', delta_7d: -2.5, pct_history: [73.5, 71.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 2, course_name: 'Art Studio', teacher: 'Teacher H', percent: '96', mark: 'A',
+          urgency: 'strong', delta_7d: 1.0, pct_history: [95.0, 96.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+      ],
+    },
+  };
+  const student2Refreshed = {
+    sn: '1002',
+    name: 'Student 2',
+    classes: [
+      { period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '88', mark: 'B+' },
+      { period: 2, course_name: 'World History', teacher: 'Teacher H', percent: '69', mark: 'D+' },
+    ],
+    view: {
+      classes: [
+        {
+          period: 1, course_name: 'Geometry', teacher: 'Teacher G', percent: '88', mark: 'B+',
+          urgency: 'ok', delta_7d: 1.0, pct_history: [87.0, 88.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+        {
+          period: 2, course_name: 'World History', teacher: 'Teacher H', percent: '69', mark: 'D+',
+          urgency: 'critical', delta_7d: -4.0, pct_history: [73.0, 69.0],
+          missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
+          upcoming: [], recent: [], assignments: [],
+        },
+      ],
+    },
+  };
+
+  await page.route('**/v1/grades/latest', (route) => {
+    refreshCount += 1;
+    const s2 = refreshCount >= 2 ? student2Refreshed : student2Initial;
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        latest: {
+          ...SYNTHETIC_LATEST,
+          students: [SYNTHETIC_LATEST.students[0], s2],
+        },
+      }),
+    });
+  });
+
+  // 1. Direct ?tab=help load (Home never renders)
+  await page.goto('/?tab=help');
+  await page.locator('#pinInput').fill(FIXTURE_PIN);
+  await page.locator('#unlockBtn').click();
+  await expect(page.getByRole('heading', { name: 'Help & Progress' })).toBeVisible();
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('3');
+  await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(3);
+  await expect(page.locator('#helpWeakClassesList')).toContainText('Spanish 2');
+
+  // Tapping a Weakest classes row still opens its Class sheet
+  await page.locator('#helpWeakClassesList .help-class-row', { hasText: 'Spanish 2' }).click();
+  await expect(page.locator('#glanceDrawer')).toHaveClass(/open/);
+  await expect(page.locator('#glanceDrawerTitle')).toHaveText('Spanish 2');
+  await page.locator('#glanceClose').click();
+
+  // 2. Switch to Student 2 while still on Help (Home still never rendered for Student 2;
+  //    progressDoc only has Student 1, so Student 2 must NOT see Student 1's progress or graphs!)
+  await page.locator('#kidSwitch button', { hasText: 'Student 2' }).click();
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
+  await expect(page.locator('#helpWeakClassesList > li')).toHaveCount(1);
+  await expect(page.locator('#helpWeakClassesList')).toContainText('Geometry');
+  await expect(page.locator('#inlineProgress')).toContainText('No progress history yet for Student 2.');
+  await expect(page.locator('#inlineProgress')).not.toContainText('Physics dropped');
+  await expect(page.locator('#inlineProgress svg.spark')).toHaveCount(0);
+
+  // Switch to Home for Student 2 -> must NOT borrow Student 1's Was/now lines either
+  await page.locator('#tabNav [data-tab="home"]').click();
+  await expect(page.locator('#mainContent')).not.toContainText('Was 87%');
+  await expect(page.locator('#mainContent')).not.toContainText('Was 89.6%');
+  await page.locator('#tabNav [data-tab="help"]').click();
+
+  // 3. Refresh while on Help -> updates Weakest classes from fresh payload
+  await page.locator('#refreshBtn').click();
+  await expect(page.locator('#helpWeakClassesList')).toContainText('World History');
+  await expect(page.locator('#helpWeakClassesList')).not.toContainText('Geometry');
+  await expect(page.locator('[data-help-stat="classes"] b')).toHaveText('1');
+  await expect(page.locator('#inlineProgress')).toContainText('No progress history yet for Student 2.');
 });

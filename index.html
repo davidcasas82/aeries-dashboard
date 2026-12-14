@@ -3008,11 +3008,16 @@
             return sec;
         }
 
-        function renderHomeTab(student, idx) {
+        function ensureGlanceForStudent(student, idx) {
             const cleanStudent = { ...student, classes: dedupeStudentClasses(student.classes || []) };
             const profiles = profilesFromView(cleanStudent) || buildClassProfiles(cleanStudent);
             const g = buildGlance(withLocalWriteUp(cleanStudent), profiles);
             glanceStore[idx] = g;
+            return { cleanStudent, profiles, g };
+        }
+
+        function renderHomeTab(student, idx) {
+            const { cleanStudent, profiles, g } = ensureGlanceForStudent(student, idx);
 
             const buckets = upcomingWorkBuckets(cleanStudent);
             indexWorkItems(studentWorkItems(cleanStudent));
@@ -3433,9 +3438,9 @@
 
         function selectedStudent(doc, selected) {
             const students = (doc && doc.students) || [];
-            const want = selected == null ? '' : String(selected);
-            const hit = want ? students.find((student) => String(student && student.sn) === want) : null;
-            return hit || students[0] || null;
+            const want = selected == null ? '' : String(selected).trim();
+            if (!want) return students[0] || null;
+            return students.find((student) => String(student && student.sn) === want) || null;
         }
 
         function tagsFor(insights, sn) {
@@ -3531,13 +3536,261 @@
             return renderKid(student, tags);
         }
 
+        function buildHelpData(student, idx) {
+            const { cleanStudent, g } = ensureGlanceForStudent(student, idx);
+            const allWork = studentWorkItems(cleanStudent);
+            indexWorkItems(allWork);
+            const standing = Array.isArray(g.standing) ? g.standing : [];
+            const progStudent = progressDoc ? selectedStudent(progressDoc, student && student.sn) : null;
+            const progByCourse = new Map();
+            ((progStudent && progStudent.classes) || []).forEach(c => {
+                progByCourse.set(normalizeName(c.course), c);
+            });
+
+            // 1. Weakest classes: < 80%, multi-week decline, or downward 7d trend
+            const classRows = standing.map(card => {
+                const prog = progByCourse.get(normalizeName(card.course)) || null;
+                const rawPct = card.percent != null ? String(card.percent).replace(/[^0-9.-]/g, '') : '';
+                const parsedCardPct = rawPct !== '' ? Number(rawPct) : NaN;
+                const pct = Number.isFinite(parsedCardPct)
+                    ? parsedCardPct
+                    : (prog && prog.percent != null && Number.isFinite(Number(prog.percent)) ? Number(prog.percent) : null);
+                const decline = Boolean(prog && prog.decline);
+                const trendDir = card.trend || 'none';
+                const trendText = card.trend_text || '';
+                const countedWeak = ((prog && prog.weak_spots) || []).filter(s => s && s.counts && s.percent != null);
+                countedWeak.sort((a, b) => Number(a.percent) - Number(b.percent));
+                const weakestCat = countedWeak[0] || null;
+                const missingCount = Number((card.counts && card.counts.missing) || 0);
+                const needsHelp = (pct != null && pct < 80) || decline || trendDir === 'down' || missingCount > 0;
+                return {
+                    card,
+                    prog,
+                    course: card.course,
+                    letter: card.mark || (prog && prog.letter) || '',
+                    pct,
+                    decline,
+                    trendDir,
+                    trendText,
+                    weakestCat,
+                    needsHelp,
+                    missingCount,
+                };
+            });
+            const weakestClasses = classRows
+                .filter(r => r.needsHelp)
+                .sort((a, b) => {
+                    const pa = a.pct == null ? 999 : a.pct;
+                    const pb = b.pct == null ? 999 : b.pct;
+                    if (pa !== pb) return pa - pb;
+                    if (a.decline !== b.decline) return a.decline ? -1 : 1;
+                    return b.missingCount - a.missingCount;
+                });
+
+            // 2. Missing and low-scored (< 75%) work
+            const missingWork = allWork.filter(it => it.bucket === 'missing');
+            const lowScoredWork = allWork
+                .filter(it => {
+                    if (it.bucket !== 'done') return false;
+                    const pct = it.percentage != null
+                        ? Number(it.percentage)
+                        : (it.points_earned != null && it.points_possible ? (Number(it.points_earned) / Number(it.points_possible)) * 100 : null);
+                    return pct != null && Number.isFinite(pct) && pct < 75;
+                })
+                .map(it => {
+                    const pct = it.percentage != null
+                        ? Number(it.percentage)
+                        : (Number(it.points_earned) / Number(it.points_possible)) * 100;
+                    return { item: it, pct };
+                })
+                .sort((a, b) => a.pct - b.pct);
+
+            // 3. Weakest topics (from missing + low-scored or < 80% graded items with a topic)
+            const topicMap = new Map();
+            allWork.forEach(it => {
+                const topic = String(it.topic || '').trim();
+                if (!topic) return;
+                const key = `${normalizeName(it.class_name)}::${normalizeName(topic)}`;
+                const pct = it.bucket === 'done'
+                    ? (it.percentage != null
+                        ? Number(it.percentage)
+                        : (it.points_earned != null && it.points_possible ? (Number(it.points_earned) / Number(it.points_possible)) * 100 : null))
+                    : null;
+                const isMiss = it.bucket === 'missing';
+                if (!isMiss && (pct == null || pct >= 80)) return;
+                if (!topicMap.has(key)) {
+                    topicMap.set(key, { topic, course: it.class_name || '', scores: [], missing: 0, low: 0 });
+                }
+                const entry = topicMap.get(key);
+                if (isMiss) entry.missing += 1;
+                if (pct != null && Number.isFinite(pct)) {
+                    entry.scores.push(pct);
+                    if (pct < 75) entry.low += 1;
+                }
+            });
+            const weakestTopics = [...topicMap.values()]
+                .map(t => ({
+                    ...t,
+                    avgPct: t.scores.length ? Math.round(t.scores.reduce((s, v) => s + v, 0) / t.scores.length) : null,
+                }))
+                .sort((a, b) => {
+                    const pa = a.avgPct == null ? -1 : a.avgPct;
+                    const pb = b.avgPct == null ? -1 : b.avgPct;
+                    if (pa !== pb) return pa - pb;
+                    return b.missing - a.missing;
+                });
+
+            return { weakestClasses, weakestTopics, missingWork, lowScoredWork };
+        }
+
         function renderHelpTab(student) {
-            const progRange = progressDoc && progressDoc.as_of
+            const hasProgForStudent = Boolean(progressDoc && selectedStudent(progressDoc, student && student.sn));
+            const progRange = hasProgForStudent && progressDoc && progressDoc.as_of
                 ? `Through <span class="nowrap">${esc(formatHumanDay(progressDoc.as_of))}</span>`
                 : 'Quarter history';
-            const progBody = progressDoc && Array.isArray(progressDoc.students) && progressDoc.students.length
+            const rawProgMarkup = hasProgForStudent
                 ? progressMarkup(progressDoc, localInsights, student && student.sn, progressCourse)
-                : '<article class="card section-card"><p class="empty-msg">Progress history isn’t ready yet. It is written on the evening scrape.</p></article>';
+                : '';
+            const progBody = rawProgMarkup
+                || `<article class="card section-card"><p class="empty-msg">No progress history yet${student && student.name ? ` for ${esc(student.name)}` : ''}.</p></article>`;
+
+            const sinceText = student && typeof student.since_yesterday === 'string'
+                ? student.since_yesterday.trim()
+                : '';
+            const sinceYesterday = sinceText
+                ? `<p class="since-yesterday">${esc(sinceText)}</p>`
+                : '';
+
+            let helpOverviewHtml = '';
+            if (!progressCourse && student) {
+                const { weakestClasses, weakestTopics, missingWork, lowScoredWork } = buildHelpData(student, activeStudentIndex);
+                const helpWorkCount = missingWork.length + lowScoredWork.length;
+
+                const weakClassesHtml = weakestClasses.length
+                    ? `<ul class="attn-list" id="helpWeakClassesList">${weakestClasses.map(r => {
+                        const tone = gradeTone(r.letter, r.pct);
+                        const trendBits = [];
+                        if (r.decline) trendBits.push('<span class="prog-flag-tag">Multi-week decline</span>');
+                        else if (r.trendDir === 'down' && r.trendText) {
+                            const cleanTrend = r.trendText.replace(/^down\s+/i, '');
+                            trendBits.push(`<span class="help-delta down">↓ ${esc(cleanTrend)}</span>`);
+                        } else if (r.trendDir === 'up' && r.trendText) {
+                            const cleanTrend = r.trendText.replace(/^up\s+/i, '');
+                            trendBits.push(`<span class="help-delta up">↑ ${esc(cleanTrend)}</span>`);
+                        }
+                        if (r.missingCount > 0) trendBits.push(`<span class="help-miss-pill">${esc(r.missingCount)} missing</span>`);
+                        const catLine = r.weakestCat
+                            ? `<span class="ai-sub help-cat-line">Weakest category: <strong>${esc(r.weakestCat.name)}</strong></span>
+                               <span class="ai-sub help-cat-stats"><span class="nowrap">${esc(r.weakestCat.percent)}% avg</span> · <span class="nowrap">${esc(r.weakestCat.weight)}% of grade</span></span>`
+                            : '';
+                        return `<li>
+                            <button type="button" class="attn-item help-class-row" data-glance="${esc(r.card.id)}">
+                                <span class="mini-letter ${tone}">${esc(r.letter || '—')}</span>
+                                <span>
+                                    <span class="ai-title">${esc(r.course)}${r.pct != null ? ` · <span class="nowrap">${esc(Math.round(r.pct))}%</span>` : ''}</span>
+                                    ${trendBits.length ? `<span class="ai-sub-row">${trendBits.join('')}</span>` : ''}
+                                    ${catLine}
+                                </span>
+                                ${chevronSvg()}
+                            </button>
+                        </li>`;
+                    }).join('')}</ul>`
+                    : '<p class="empty-msg">All classes are 80% or higher with no declining trend.</p>';
+
+                const weakTopicsHtml = weakestTopics.length
+                    ? `<ul class="help-topic-list" id="helpWeakTopicsList">${weakestTopics.map(t => {
+                        const tone = gradeTone('', t.avgPct);
+                        const badgeText = t.avgPct != null ? `${t.avgPct}% avg` : `${t.missing} missing`;
+                        const metaParts = [`<span class="ai-sub">${esc(t.course)}</span>`];
+                        if (t.missing) metaParts.push(`<span class="help-miss-pill"><span class="nowrap">${esc(t.missing)} missing</span></span>`);
+                        if (t.low) metaParts.push(`<span class="weight-pill"><span class="nowrap">${esc(t.low)} low&#8209;scored</span></span>`);
+                        return `<li class="help-topic-row">
+                            <span class="score-pill ${tone}">${esc(badgeText)}</span>
+                            <span>
+                                <span class="ai-title">${esc(t.topic)}</span>
+                                <span class="ai-sub-row">${metaParts.join('')}</span>
+                            </span>
+                        </li>`;
+                    }).join('')}</ul>`
+                    : '<p class="empty-msg">No struggling topics flagged from recent assignments.</p>';
+
+                const missingRowsHtml = missingWork.map(it => {
+                    const tile = formatTileDate(it.due_date || it.due_iso);
+                    return `<li>
+                        <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
+                            <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow || 'DUE')}</span><span class="dt-day">${esc(tile.day || '—')}</span></span>
+                            <span>
+                                <span class="ai-due-front missing">${tile.label ? `Missing · was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing'}</span>
+                                <span class="ai-title">${esc(it.title)}</span>
+                                <span class="ai-sub-row">
+                                    <span class="ai-sub">${esc(it.class_name)}</span>
+                                    ${it.points_possible ? `<span class="weight-pill">${esc(it.points_possible)} pts</span>` : ''}
+                                    ${it.topic ? `<span class="work-tag done-topic">${esc(it.topic)}</span>` : ''}
+                                </span>
+                            </span>
+                            ${chevronSvg()}
+                        </button>
+                    </li>`;
+                }).join('');
+
+                const lowRowsHtml = lowScoredWork.map(({ item: it, pct }) => {
+                    const tone = gradeTone('', pct);
+                    const scoreText = it.points_earned != null && it.points_possible != null
+                        ? `${it.points_earned}/${it.points_possible}`
+                        : `${Math.round(pct)}%`;
+                    const outcomeText = doneOutcomeLabel(pct);
+                    const impact = findAssignmentGradeImpact(student, it);
+                    return `<li>
+                        <button type="button" class="attn-item help-work-row" data-work-id="${esc(it.id)}">
+                            <span class="score-pill ${tone}">${esc(scoreText)}</span>
+                            <span>
+                                <span class="ai-title">${esc(it.title)}</span>
+                                <span class="ai-sub-row">
+                                    <span class="ai-sub">${esc(it.class_name)}</span>
+                                    ${outcomeText ? `<span class="done-outcome ${tone}">${esc(outcomeText)}</span>` : ''}
+                                    ${impact ? `<span class="done-impact ${esc(impact.direction || '')}">${impact.direction === 'up' ? '↑' : '↓'} ${esc(impact.points)}</span>` : ''}
+                                    ${it.topic ? `<span class="work-tag done-topic">${esc(it.topic)}</span>` : ''}
+                                </span>
+                            </span>
+                            ${chevronSvg()}
+                        </button>
+                    </li>`;
+                }).join('');
+
+                const workRowsHtml = missingRowsHtml + lowRowsHtml;
+
+                helpOverviewHtml = `
+                    <section class="help-overview" id="helpNeedsSection" aria-label="Where ${esc(student.name)} needs help">
+                        <div class="chips help-summary-chips" role="group" aria-label="Help summary counts">
+                            <div class="chip ${weakestClasses.length ? 'c-wait' : 'c-neutral'}" data-help-stat="classes"><b>${weakestClasses.length}</b><span>Weak classes</span></div>
+                            <div class="chip ${missingWork.length ? 'c-missing' : 'c-neutral'}" data-help-stat="missing"><b>${missingWork.length}</b><span>Missing</span></div>
+                            <div class="chip ${lowScoredWork.length ? 'c-due' : 'c-neutral'}" data-help-stat="low"><b>${lowScoredWork.length}</b><span>Low-scored</span></div>
+                        </div>
+                        <div class="help-two-col">
+                            <section class="card section-card" aria-label="Weakest classes">
+                                <div class="sec-head">
+                                    <h2>Weakest classes</h2>
+                                    <span class="sec-meta">${weakestClasses.length} ${weakestClasses.length === 1 ? 'class' : 'classes'}</span>
+                                </div>
+                                ${weakClassesHtml}
+                            </section>
+                            <section class="card section-card" aria-label="Weakest topics">
+                                <div class="sec-head">
+                                    <h2>Weakest topics</h2>
+                                    <span class="sec-meta">${weakestTopics.length} ${weakestTopics.length === 1 ? 'topic' : 'topics'}</span>
+                                </div>
+                                ${weakTopicsHtml}
+                            </section>
+                        </div>
+                        <section class="card section-card" aria-label="Missing and low-scored work">
+                            <div class="sec-head help-work-head">
+                                <h2>Missing &amp; low&#8209;scored</h2>
+                                <span class="help-count-chip" id="helpWorkCount">${helpWorkCount} ${helpWorkCount === 1 ? 'item' : 'items'}</span>
+                            </div>
+                            ${workRowsHtml ? `<ul class="attn-list" id="helpWorkList">${workRowsHtml}</ul>` : '<p class="empty-msg">No missing or low-scored work right now.</p>'}
+                        </section>
+                    </section>`;
+            }
 
             const facts = !isSummerMode()
                 ? yearProgressFactsFromSession((currentData && currentData.school_session) || {})
@@ -3561,7 +3814,9 @@
                 <div class="page-head">
                     <h1>Help &amp; Progress</h1>
                     <p>${esc(student ? student.name : '')} · ${progRange}</p>
+                    ${sinceYesterday}
                 </div>
+                ${helpOverviewHtml}
                 <section class="progress-stack" id="inlineProgress" aria-label="Progress and history">
                     ${progBody}
                 </section>

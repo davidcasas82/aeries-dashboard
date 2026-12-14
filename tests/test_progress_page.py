@@ -93,6 +93,10 @@ class ProgressPageKidTests(unittest.TestCase):
         self.assertNotIn("Bea line", ada_own)
         self.assertNotIn("Biology", ada_own)
 
+    def test_missing_student_does_not_fall_back_to_another_kid(self):
+        self.assertEqual(render("missing-sn", ""), "")
+        self.assertEqual(render("missing-sn", "Algebra"), "")
+
     def test_progress_html_redirects_to_inline_help_tab(self):
         self.assertIn("next.set('tab', 'help')", PROGRESS_REDIRECT_HTML)
         self.assertIn("location.replace(target)", PROGRESS_REDIRECT_HTML)
