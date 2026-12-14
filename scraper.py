@@ -2212,7 +2212,7 @@ def annotate_assignment_status(assignment, weights=None):
         # "Grading Completed" is a teacher bookkeeping flag; a blank is still unscored.
         if assignment_turned_in(assignment):
             assignment["status"] = "turned_in"
-            assignment["status_label"] = "turned in · awaiting score"
+            assignment["status_label"] = "Turned in · waiting on a grade"
         else:
             assignment["status"] = "pending"
             assignment["status_label"] = "pending"
@@ -4542,7 +4542,13 @@ def assignment_due_label(assignment, today, kind=None, is_missing=False):
     if state == "overdue":
         return f"overdue {date_part}"
     if state == "pending":
-        return f"awaiting score · was due {weekday_date}"
+        cr = assignment.get("classroom") or {}
+        turned = assignment_turned_in(assignment) or (
+            isinstance(cr, dict) and cr.get("state") in ("TURNED_IN", "RETURNED")
+        )
+        if turned:
+            return "Turned in · waiting on a grade"
+        return f"Waiting on a grade · was due {weekday_date}"
     return None
 
 
@@ -5019,7 +5025,7 @@ def _urgency_reason(analyzed):
     awaiting_n = analyzed.get("awaiting_count") or 0
     if missing_n == 0 and awaiting_n:
         posted = f"{mark} {pct_s}".strip() or "Posted grade"
-        return f"Posted {posted} · {awaiting_n} awaiting score"
+        return f"Posted {posted} · {awaiting_n} waiting on a grade"
     if urgency == "watch":
         return f"{mark} {pct_s} · {missing_n} missing".strip()
     if urgency == "critical":

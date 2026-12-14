@@ -424,7 +424,7 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(row["missing_count"], 0)
         self.assertEqual(row["awaiting_count"], 2)
         self.assertEqual(row["do_tonight"], "")
-        self.assertIn("awaiting score", row["snap"])
+        self.assertIn("waiting on a grade", row["snap"])
         self.assertIn("Posted", row["snap"])
         self.assertNotIn("overdue", row["snap"].lower())
         self.assertNotIn("story", row)

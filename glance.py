@@ -841,7 +841,7 @@ def look_next_lines(packet):
     course = (past.get("course") or "").strip()
     n = past.get("count") or 0
     if course and n:
-        lines.append(f"{course} has {n} past due.")
+        lines.append(f"{course} has {n} waiting on a grade.")
     for row in packet.get("outside") or []:
         course = (row.get("course") or "").strip()
         n = row.get("count") or 0
@@ -917,9 +917,9 @@ def collect_facts(view_classes, today):
         if lowest is not None and _same_class(cls, lowest):
             reasons.append("lowest mark")
         if past_n == 1:
-            reasons.append("1 past due")
+            reasons.append("1 waiting on a grade")
         elif past_n > 1:
-            reasons.append(f"{past_n} past due")
+            reasons.append(f"{past_n} waiting on a grade")
         if due_today:
             reasons.append("due today")
         if not reasons:
@@ -932,7 +932,7 @@ def collect_facts(view_classes, today):
 
     def sort_key(row):
         label = row.get("label") or ""
-        past_m = re.search(r"(\d+) past due", label)
+        past_m = re.search(r"(\d+) waiting on a grade", label)
         past_n = int(past_m.group(1)) if past_m else 0
         return (
             0 if past_n else 1,
@@ -997,11 +997,7 @@ def _work_score(item):
 
 
 def _work_missing(item):
-    if not item:
-        return False
-    if item.get("aeries_missing"):
-        return True
-    return (item.get("status") or "") == "missing"
+    return bool(item and item.get("aeries_missing"))
 
 
 def _work_turned_in(item):
@@ -1061,13 +1057,17 @@ def _turned_in_phrase(item):
     return "turned in"
 
 
-def _work_status(item):
-    """Leftover Aeries state only. Turned-in date lives on the due line."""
+def _work_status(item, bucket=None):
+    """Truthful Aeries/turn-in status. Missing is only for aeries_missing."""
     missing = _work_missing(item)
     if _work_turned_in(item) and missing:
         return "Aeries missing"
     if missing:
-        return "missing"
+        return "Missing"
+    if _work_turned_in(item) and (item or {}).get("points_earned") is None and not _score_mark(item):
+        return "Turned in · waiting on a grade"
+    if bucket == "past_due":
+        return "Waiting on a grade"
     return ""
 
 
@@ -1266,7 +1266,7 @@ def _work_row(item, today=None, insight=None):
         "turned_in": _work_turned_in(item),
         "done": bucket == "turned_in",
         "bucket": bucket,
-        "status": _work_status(item),
+        "status": _work_status(item, bucket),
         "when": _work_when(item, today),
         "category": str((item or {}).get("category") or "").strip(),
         "kind": tag["tag_kind"],
@@ -1354,7 +1354,7 @@ def class_work_rows(cls, today=None):
 
 _BUCKET_RANK = {"past_due": 0, "missing": 1, "coming_up": 2, "turned_in": 3}
 _BUCKET_PHRASE = {
-    "past_due": "past due",
+    "past_due": "waiting on a grade",
     "missing": "missing",
     "coming_up": "coming up",
     "turned_in": "turned in",
