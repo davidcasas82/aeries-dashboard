@@ -322,7 +322,7 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
         }
       }
     }
-    // Check every visible text node in #appShell: no visual line box may end with '·'
+    // Check every visible text node in #appShell: no visual line box may start or end with '·'
     const app = document.getElementById('appShell');
     if (app) {
       const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
@@ -351,10 +351,10 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
           dotRange.setEnd(node, i + 1);
           const dotRect = dotRange.getBoundingClientRect();
           if (!dotRect || dotRect.width <= 0) continue;
-          // Find the very next non-whitespace character in the same block (even across sibling spans)
+          // Check next non-whitespace char: if on a lower line, this line ends with '·'
           let nextRect = null;
-          let found = false;
-          for (let ni = myIdx; ni < blockTextNodes.length && !found; ni++) {
+          let foundNext = false;
+          for (let ni = myIdx; ni < blockTextNodes.length && !foundNext; ni++) {
             const tn = blockTextNodes[ni];
             const t = tn.textContent || '';
             const startPos = ni === myIdx ? i + 1 : 0;
@@ -364,7 +364,7 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
                 nr.setStart(tn, j);
                 nr.setEnd(tn, j + 1);
                 nextRect = nr.getBoundingClientRect();
-                found = true;
+                foundNext = true;
                 break;
               }
             }
@@ -372,13 +372,73 @@ async function assertSingleLinePillsAndNoTrailingDot(page) {
           if (nextRect && nextRect.width > 0 && nextRect.top > dotRect.bottom - 2) {
             out.push(`line ends with middot in "${block.textContent.replace(/\s+/g, ' ').trim()}"`);
           }
+          // Check previous non-whitespace char: if on an upper line (or none), this line starts with '·'
+          let prevRect = null;
+          let foundPrev = false;
+          for (let pi = myIdx; pi >= 0 && !foundPrev; pi--) {
+            const tn = blockTextNodes[pi];
+            const t = tn.textContent || '';
+            const endPos = pi === myIdx ? i - 1 : t.length - 1;
+            for (let j = endPos; j >= 0; j--) {
+              if (!/\s/.test(t[j])) {
+                const pr2 = document.createRange();
+                pr2.setStart(tn, j);
+                pr2.setEnd(tn, j + 1);
+                prevRect = pr2.getBoundingClientRect();
+                foundPrev = true;
+                break;
+              }
+            }
+          }
+          if (!foundPrev || (prevRect && prevRect.width > 0 && dotRect.top > prevRect.bottom - 2)) {
+            out.push(`line starts with middot in "${block.textContent.replace(/\s+/g, ' ').trim()}"`);
+          }
+        }
+      }
+      // Check every visible .meta-line:
+      // 1) First segment on every visual line has its ::before middot clipped outside .meta-line's left edge
+      // 2) .meta-line must NOT wrap when the combined natural width of its segments fits inside .meta-line
+      for (const ml of app.querySelectorAll('.meta-line')) {
+        const mlRect = ml.getBoundingClientRect();
+        if (mlRect.width <= 0 || mlRect.height <= 0) continue;
+        const segs = Array.from(ml.querySelectorAll(':scope > .meta-line-inner > .meta-seg'))
+          .filter((s) => {
+            const r = s.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && getComputedStyle(s).display !== 'none';
+          });
+        if (!segs.length) continue;
+        const sepW = parseFloat(getComputedStyle(segs[0], '::before').width) || 0;
+        const lines = [];
+        for (const seg of segs) {
+          const sr = seg.getBoundingClientRect();
+          let line = lines.find((l) => Math.abs(l.top - sr.top) < 6);
+          if (!line) {
+            line = { top: sr.top, segs: [] };
+            lines.push(line);
+          }
+          line.segs.push({ seg, rect: sr });
+        }
+        // Check first segment on each visual line has its ::before middot clipped
+        for (const line of lines) {
+          line.segs.sort((a, b) => a.rect.left - b.rect.left);
+          const first = line.segs[0];
+          if (sepW > 0 && first.rect.left + sepW > mlRect.left + 1.5) {
+            out.push(`visible leading middot in meta-line "${ml.textContent.trim()}" (firstSegLeft=${Math.round(first.rect.left)}, sepW=${Math.round(sepW)}, containerLeft=${Math.round(mlRect.left)})`);
+          }
+        }
+        // Check unnecessary wrapping: if >1 line, combined natural width must exceed container width
+        if (lines.length > 1) {
+          const naturalWidth = segs.reduce((sum, s) => sum + s.getBoundingClientRect().width, 0) - sepW;
+          if (naturalWidth <= mlRect.width - 1) {
+            out.push(`meta-line wrapped unnecessarily: natural=${Math.round(naturalWidth)}px <= container=${Math.round(mlRect.width)}px in "${ml.textContent.trim()}"`);
+          }
         }
       }
       // Check every visible .meta-seg and .nowrap segment fits within its container
       for (const seg of app.querySelectorAll('.meta-seg, .nowrap')) {
         const sr = seg.getBoundingClientRect();
         if (sr.width <= 0 || sr.height <= 0) continue;
-        const container = seg.closest('p, li, button, section, header, .card, .ai-sub-row, .ai-sub, .ai-due-front, .cc-meta, #statusLine') || seg.parentElement;
+        const container = seg.closest('.meta-line, p, li, button, section, header, .card, .ai-sub-row, .ai-sub, .ai-due-front, .cc-meta, #statusLine') || seg.parentElement;
         if (!container) continue;
         const cr = container.getBoundingClientRect();
         if (cr.width > 0 && sr.right > cr.right + 1.5) {
@@ -470,7 +530,8 @@ for (const vp of VIEWPORTS) {
 
     // Verify Home features: compact school-year progress bar with quarter, since_yesterday, 7-day arrows, was/now line with real →, Grade notes with badges
     await expect(page.locator('.year-progress-compact')).toBeVisible();
-    await expect(page.locator('.year-progress-compact')).toContainText(/Q\d\s*·/);
+    await expect(page.locator('.year-progress-compact .meta-seg').first()).toHaveText(/Q\d/);
+    await expect(page.locator('.year-progress-compact')).toContainText(/days left/);
     await expect(page.locator('.since-yesterday')).toContainText('Physics dropped 3.0 points after Quiz 3.');
     await expect(page.locator('.class-card .trend').first()).toBeVisible();
     await expect(page.locator('.cc-was', { hasText: 'Was 87% → now 84%' })).toBeVisible();
@@ -712,11 +773,18 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
     expect(h, `statusText should be 1 line on 390px phone in ${label} state`).toBeLessThanOrEqual(30);
   };
 
+  const visibleStatusSegments = async () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('#statusText .meta-seg'))
+        .filter((el) => getComputedStyle(el).display !== 'none')
+        .map((el) => el.innerText.trim())
+    );
+
   // Amber stale (1 missed scheduled scrape) — visible on every tab, 1 line on 390px phone
   await expect(page.locator('#statusLine')).toHaveClass(/\bstale\b/);
   await expect(page.locator('#statusLine')).not.toHaveClass(/very-stale/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
-  await expect(page.locator('#statusText')).toHaveText('Missed last night · updated Dec 13', { useInnerText: true });
+  expect(await visibleStatusSegments()).toEqual(['Missed last night', 'updated Dec 13']);
   await expect(page.locator('#statusLine')).toHaveAttribute('title', /Overnight check missed.*1:25 AM PT/);
   await assertStatusSingleLine('stale');
   for (const tab of ['upcoming', 'done', 'help', 'home']) {
@@ -746,7 +814,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.reload();
 
   await expect(page.locator('#statusLine')).toHaveClass(/very-stale/);
-  await expect(page.locator('#statusText')).toHaveText('Not updated since Dec 12', { useInnerText: true });
+  expect(await visibleStatusSegments()).toEqual(['Not updated since Dec 12']);
   await expect(page.locator('#statusLine')).toHaveAttribute('title', /Not updated since Dec 12, 1:25 AM PT/);
   await assertStatusSingleLine('very-stale');
   for (const tab of ['home', 'upcoming', 'done', 'help']) {
@@ -783,7 +851,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await expect(page.locator('.attn')).toHaveCount(0);
   await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'summer');
-  await expect(page.locator('#statusText')).toHaveText('Summer break · back Aug 18', { useInnerText: true });
+  expect(await visibleStatusSegments()).toEqual(['Summer break', 'back Aug 18']);
   await expect(page.locator('#statusText')).not.toContainText('Summer break · Summer');
   await assertStatusSingleLine('summer');
   await assertMinFontSize(page, 17);
@@ -810,7 +878,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await page.reload();
   await expect(page.locator('#statusLine')).toHaveClass(/\bpaused\b/);
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'no-school');
-  await expect(page.locator('#statusText')).toHaveText('No school · back Jan 5', { useInnerText: true });
+  expect(await visibleStatusSegments()).toEqual(['No school', 'back Jan 5']);
   await assertStatusSingleLine('no-school');
   await expect(page.locator('#statusLine')).not.toHaveClass(/stale/);
   // Per-student freshness: Kid A (Student 1) succeeded today, Kid B (Student 2) failed yesterday
@@ -836,7 +904,7 @@ test('stale/very-stale status warnings, since_yesterday, and summer-break empty 
   await assertStatusSingleLine('per-student-fresh');
   await page.locator('#kidSwitch button', { hasText: 'Student 2' }).click();
   await expect(page.locator('#statusLine')).toHaveAttribute('data-freshness', 'stale');
-  await expect(page.locator('#statusText')).toHaveText('Missed last night · updated Dec 13', { useInnerText: true });
+  expect(await visibleStatusSegments()).toEqual(['Missed last night', 'updated Dec 13']);
   await assertStatusSingleLine('per-student-stale');
 });
 

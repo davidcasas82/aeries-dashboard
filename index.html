@@ -2583,12 +2583,15 @@
             const raw = Boolean(opts && opts.raw);
             const items = (segments || []).filter(s => s != null && String(s).trim() !== '');
             if (!items.length) return '';
-            return items.map((seg, i) => {
+            const inner = items.map((seg) => {
+                if (seg && typeof seg === 'object' && 'html' in seg) {
+                    const cls = seg.className ? `meta-seg ${seg.className}` : 'meta-seg';
+                    return `<span class="${cls}">${seg.html}</span>`;
+                }
                 const body = raw ? String(seg) : esc(String(seg));
-                return i === 0
-                    ? `<span class="meta-seg">${body}</span>`
-                    : `<span class="meta-seg">·&nbsp;${body}</span>`;
-            }).join(' ');
+                return `<span class="meta-seg">${body}</span>`;
+            }).join('');
+            return `<span class="meta-line"><span class="meta-line-inner">${inner}</span></span>`;
         }
 
         function formatShortMonthDay(iso) {
@@ -2639,14 +2642,14 @@
                 const resumeStr = formatShortMonthDay(sess.next_first_day);
                 const secondSeg = resumeStr ? `back ${resumeStr}` : 'grades paused';
                 const shortText = `${label} · ${secondSeg}`;
-                const shortHtml = metaLine([label, secondSeg]);
-                const desktopExtra = dateStr ? `<span class="status-detail"> <span class="meta-seg">·&nbsp;updated ${esc(dateStr)}</span></span>` : '';
+                const segs = [esc(label), esc(secondSeg)];
+                if (dateStr) segs.push({ className: 'status-detail', html: `updated ${esc(dateStr)}` });
                 const detail = dateStr ? `${shortText} · last updated ${dateStr}` : shortText;
                 return {
                     state: summer ? 'summer' : 'no-school',
                     lineClass: 'status paused',
                     dotClass: 'dot paused',
-                    html: `${shortHtml}${desktopExtra}`,
+                    html: metaLine(segs, { raw: true }),
                     text: shortText,
                     detail,
                 };
@@ -2670,7 +2673,10 @@
                     state: 'very-stale',
                     lineClass: 'status very-stale',
                     dotClass: 'dot err',
-                    html: `<span class="meta-seg">Not updated since ${esc(dateStr)}</span><span class="status-detail">, ${esc(timeStr)} PT · overnight check missed</span>`,
+                    html: metaLine([
+                        `Not updated since ${esc(dateStr)}<span class="status-detail">, ${esc(timeStr)} PT</span>`,
+                        { className: 'status-detail', html: 'overnight check missed' },
+                    ], { raw: true }),
                     text: `Not updated since ${dateStr}`,
                     detail: `Not updated since ${fullWhen} · overnight check missed`,
                 };
@@ -2681,7 +2687,10 @@
                     state: 'stale',
                     lineClass: 'status stale',
                     dotClass: 'dot warn',
-                    html: `${metaLine(['Missed last night', `updated ${dateStr}`])}<span class="status-detail">, ${esc(timeStr)} PT</span>`,
+                    html: metaLine([
+                        esc('Missed last night'),
+                        `updated ${esc(dateStr)}<span class="status-detail">, ${esc(timeStr)} PT</span>`,
+                    ], { raw: true }),
                     text: `Missed last night · updated ${dateStr}`,
                     detail: `Overnight check missed · Aeries updated ${fullWhen}`,
                 };
@@ -3850,7 +3859,7 @@
                             <span class="score-pill ${tone}">${esc(badgeText)}</span>
                             <span>
                                 <span class="ai-title">${esc(t.topic)}</span>
-                                <span class="ai-sub-row">${metaLine([`<span class="ai-sub">${esc(t.course)}</span>`, ...pills], { raw: true })}</span>
+                                <span class="ai-sub-row"><span class="ai-sub">${esc(t.course)}</span>${pills.join('')}</span>
                             </span>
                         </li>`;
                     }).join('')}</ul>`
