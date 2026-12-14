@@ -1208,13 +1208,13 @@ class SlotRoundThreeTests(unittest.TestCase):
         for cls, text, classes in cases:
             idx = self.idx(cls=cls)
             self.assertIsNone(claims(text, ["pattern:posting_day:geo"], idx, cls, classes), text)
-        # "Eng" is short for both Int Eng&Marktg and English 10: ambiguous, so dropped.
-        idx = self.idx(cls="Int Eng&Marktg")
-        self.assertEqual(w.check_sentence("Eng scores usually post Thursdays.", ["pattern:posting_day:geo"], idx,
-                                          "Int Eng&Marktg", ["Int Eng&Marktg", "English 10"]),
-                         "names a class by an ambiguous short form (Eng)")
-        self.assertIsNone(claims("Int Eng&Marktg scores usually post Thursdays.", ["pattern:posting_day:geo"],
-                                 idx, "Int Eng&Marktg", ["Int Eng&Marktg", "English 10"]))
+        # "Chem" is short for both Intro Bio&Chem Lab and Chem Lab: ambiguous, so dropped.
+        idx = self.idx(cls="Intro Bio&Chem Lab")
+        self.assertEqual(w.check_sentence("Chem scores usually post Thursdays.", ["pattern:posting_day:geo"], idx,
+                                          "Intro Bio&Chem Lab", ["Intro Bio&Chem Lab", "Chem Lab"]),
+                         "names a class by an ambiguous short form (Chem)")
+        self.assertIsNone(claims("Intro Bio&Chem Lab scores usually post Thursdays.", ["pattern:posting_day:geo"],
+                                 idx, "Intro Bio&Chem Lab", ["Intro Bio&Chem Lab", "Chem Lab"]))
 
     def test_checks_read_slots_as_neutral_tokens(self):
         for title in ("Final Exam - B+ curve", "Ch 5 Test due 10/30", "Make-up for 11/20", "Unit 3: Part 2", "Quiz 3 (20 pts)"):
@@ -2198,9 +2198,9 @@ class StoryTagTests(unittest.TestCase):
                 "reachable": needed <= 100}
 
     def test_easiest_win_counts_unnamed_next_items(self):
-        # The v10 shape with no upcoming item named: Algebra needs an 85, Int Eng&Marktg a 97.
+        # The v10 shape with no upcoming item named: Algebra needs an 85, Intro Bio&Chem Lab a 97.
         alg = tag_class("Alg ll Bus Mang", 79.5, needed=84.3, named=False)
-        mkt = tag_class("Int Eng&Marktg", 76.3, needed=96.2, named=False)
+        mkt = tag_class("Intro Bio&Chem Lab", 76.3, needed=96.2, named=False)
         for order in ((alg, mkt), (mkt, alg)):
             facts = tag_facts(*order)
             self.assertFalse([f for f in facts if f.get("next_title")])

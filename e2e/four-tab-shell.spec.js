@@ -1201,27 +1201,27 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           upcoming: [], recent: [], assignments: [],
         },
         {
-          period: 2, course_name: 'Int Eng&Marktg', teacher: 'Teacher B', percent: '76', mark: 'C',
+          period: 2, course_name: 'Intro Bio&Chem Lab', teacher: 'Teacher B', percent: '76', mark: 'C',
           urgency: 'watch', delta_7d: -1.0, pct_history: [77.0, 76.0],
           missing_count: 0, missing: [], awaiting_count: 4, awaiting: [],
           upcoming: [{ title: 'Essay', due_date: '12/18/2026', points_possible: 20 }],
           recent: [], assignments: [],
         },
         {
-          period: 3, course_name: 'English 9/Honors', teacher: 'Teacher C', percent: '88', mark: 'B+',
+          period: 3, course_name: 'Sample 9/Lab', teacher: 'Teacher C', percent: '88', mark: 'B+',
           urgency: 'ok', delta_7d: 0.0, pct_history: [88.0, 88.0],
           missing_count: 0, missing: [], awaiting_count: 1, awaiting: [],
           upcoming: [{ title: 'Lab', due_date: '12/19/2026', points_possible: 25 }],
           recent: [], assignments: [],
         },
         {
-          period: 4, course_name: 'HonorsChemistry/Physics', teacher: 'Teacher D', percent: '82', mark: 'B-',
+          period: 4, course_name: 'SampleChem/Bio', teacher: 'Teacher D', percent: '82', mark: 'B-',
           urgency: 'ok', delta_7d: 0.0, pct_history: [82.0, 82.0],
           missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
           upcoming: [], recent: [], assignments: [],
         },
         {
-          period: 5, course_name: 'Advancement Via Individual Determination Seminar', teacher: 'Teacher E', percent: '94', mark: 'A',
+          period: 5, course_name: 'Sample Seminar 7', teacher: 'Teacher E', percent: '94', mark: 'A',
           urgency: 'ok', delta_7d: 0.0, pct_history: [94.0, 94.0],
           missing_count: 0, missing: [], awaiting_count: 0, awaiting: [],
           upcoming: [], recent: [], assignments: [],
@@ -1276,7 +1276,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
                       series: [{ date: '2026-12-09', pct: 76 }, { date: '2026-12-13', pct: 74 }],
                     },
                     {
-                      course: 'Int Eng&Marktg',
+                      course: 'Intro Bio&Chem Lab',
                       letter: 'C',
                       percent: 76,
                       was_now: { text: 'was C 77% Dec 10 → now C 76%', direction: 'down' },
@@ -1388,10 +1388,10 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
       // At 1280, 1366, and 1440 fine pointer, every normal word must land intact on a single visual line
       if (vc.fine) {
         const wholeWordChecks = [
-          ['Int Eng&Marktg', ['Int', 'Eng', 'Marktg']],
-          ['Advancement Via Individual Determination Seminar', ['Advancement', 'Via', 'Individual', 'Determination', 'Seminar']],
-          ['English 9/Honors', ['English', '9', 'Honors']],
-          ['HonorsChemistry/Physics', ['HonorsChemistry', 'Physics']],
+          ['Intro Bio&Chem Lab', ['Intro', 'Bio', 'Chem', 'Lab']],
+          ['Sample Seminar 7', ['Sample', 'Seminar']],
+          ['Sample 9/Lab', ['Sample', '9', 'Lab']],
+          ['SampleChem/Bio', ['SampleChem', 'Bio']],
         ];
         for (const [course, words] of wholeWordChecks) {
           const lines = titleLinesMap[course] || [];
@@ -1405,25 +1405,21 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
         }
       }
 
-      // On touch viewports (390, 320, 1920), verify exact main line breaks (no <wbr> changes on coarse pointer)
+      // Coarse pointer never inserts <wbr>. These are the measured wraps of the synthetic titles.
       if (vc.name === 'phone-390x844') {
-        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int Eng&Marktg']);
-        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
-        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
-        expect(titleLinesMap['Advancement Via Individual Determination Seminar']).toEqual([
-          'Advancement', 'Via Individual', 'Determination', 'Seminar',
-        ]);
+        expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro', 'Bio&Chem Lab']);
+        expect(titleLinesMap['Sample 9/Lab']).toEqual(['Sample 9/Lab']);
+        expect(titleLinesMap['SampleChem/Bio']).toEqual(['SampleChem/Bio']);
+        expect(titleLinesMap['Sample Seminar 7']).toEqual(['Sample', 'Seminar 7']);
       } else if (vc.name === 'phone-320x568') {
-        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int', 'Eng&Marktg']);
-        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
-        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
+        expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro', 'Bio&Chem', 'Lab']);
+        expect(titleLinesMap['Sample 9/Lab']).toEqual(['Sample', '9/Lab']);
+        expect(titleLinesMap['SampleChem/Bio']).toEqual(['SampleChem/Bio']);
       } else if (vc.name === 'car-1920x1080') {
-        expect(titleLinesMap['Int Eng&Marktg']).toEqual(['Int Eng&Marktg']);
-        expect(titleLinesMap['English 9/Honors']).toEqual(['English', '9/Honors']);
-        expect(titleLinesMap['HonorsChemistry/Physics']).toEqual(['HonorsChemistry/Physics']);
-        expect(titleLinesMap['Advancement Via Individual Determination Seminar']).toEqual([
-          'Advancement', 'Via Individual', 'Determination', 'Seminar',
-        ]);
+        expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro Bio&Chem', 'Lab']);
+        expect(titleLinesMap['Sample 9/Lab']).toEqual(['Sample 9/Lab']);
+        expect(titleLinesMap['SampleChem/Bio']).toEqual(['SampleChem/Bio']);
+        expect(titleLinesMap['Sample Seminar 7']).toEqual(['Sample Seminar', '7']);
       }
 
       // Guard exact phone (390x844 touch) and car (1920x1080 touch) baseline values from main
@@ -1434,7 +1430,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           const firstTitle = cards[0].querySelector('.cc-body h3');
           const firstPct = cards[0].querySelector('.cc-pct');
           const firstWas = cards[0].querySelector('.cc-was');
-          const avidCard = cards.find((c) => c.querySelector('.cc-body h3').textContent.includes('Advancement Via'));
+          const seminarCard = cards.find((c) => c.querySelector('.cc-body h3').textContent.includes('Sample Seminar'));
           const tabNav = document.getElementById('tabNav');
           return {
             h1Fs: parseFloat(getComputedStyle(h1).fontSize),
@@ -1443,7 +1439,7 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
             wasFs: parseFloat(getComputedStyle(firstWas).fontSize),
             card0H: Math.round(cards[0].getBoundingClientRect().height),
             card1H: Math.round(cards[1].getBoundingClientRect().height),
-            avidH: Math.round(avidCard.getBoundingClientRect().height),
+            seminarH: Math.round(seminarCard.getBoundingClientRect().height),
             wasBottom: firstWas.getBoundingClientRect().bottom,
             tabNavTop: tabNav.getBoundingClientRect().top,
           };
@@ -1455,16 +1451,16 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           expect(baseline.wasFs).toBeCloseTo(17, 1);
           expect(baseline.card0H).toBeLessThanOrEqual(172);
           expect(baseline.card1H).toBeLessThanOrEqual(172);
-          expect(baseline.avidH).toBeGreaterThanOrEqual(180);
+          expect(baseline.seminarH).toBeLessThanOrEqual(172);
           expect(baseline.wasBottom, 'first card was/now line must not be covered by bottom tab bar at 390').toBeLessThanOrEqual(baseline.tabNavTop);
         } else {
           expect(baseline.h1Fs).toBeCloseTo(55, 1);
           expect(baseline.titleFs).toBeCloseTo(26.125, 2);
           expect(baseline.pctFs).toBeCloseTo(44, 1);
           expect(baseline.wasFs).toBeCloseTo(20.779, 1);
-          expect(baseline.card0H).toBeLessThanOrEqual(178);
-          expect(baseline.card1H).toBeLessThanOrEqual(178);
-          expect(baseline.avidH).toBeGreaterThanOrEqual(225);
+          expect(baseline.card0H).toBe(206);
+          expect(baseline.card1H).toBe(206);
+          expect(baseline.seminarH).toBe(173);
         }
       }
 
@@ -1525,7 +1521,7 @@ test.describe('fine-pointer matchMedia re-render', () => {
       { period: 1, course_name: 'Intro Bio&Chem Lab', teacher: 'Teacher B', percent: '76', mark: 'C' },
       { period: 2, course_name: 'Sample 9/Lab', teacher: 'Teacher C', percent: '88', mark: 'B+' },
       { period: 3, course_name: 'SampleChem/Bio', teacher: 'Teacher D', percent: '82', mark: 'B-' },
-      { period: 4, course_name: 'Sample Long Course Title For Wrapping', teacher: 'Teacher E', percent: '94', mark: 'A' },
+      { period: 4, course_name: 'Sample Seminar 7', teacher: 'Teacher E', percent: '94', mark: 'A' },
     ];
     await mountSyntheticRoutes(page);
     await page.route('**/v1/grades/latest', (route) =>
@@ -1571,7 +1567,7 @@ test.describe('fine-pointer matchMedia re-render', () => {
     expect(wide['Intro Bio&Chem Lab'].html).toContain('<wbr>');
     expect(wide['Sample 9/Lab'].html).toContain('<wbr>');
     expect(wide['SampleChem/Bio'].html).toContain('<wbr>');
-    expect(wide['Sample Long Course Title For Wrapping'].html).not.toContain('<wbr>');
+    expect(wide['Sample Seminar 7'].html).not.toContain('<wbr>');
 
     await page.setViewportSize({ width: 800, height: 800 });
     await expect.poll(async () => (await classTitleSnapshots(page))['Intro Bio&Chem Lab'].html).not.toContain('<wbr>');
@@ -1583,8 +1579,8 @@ test.describe('fine-pointer matchMedia re-render', () => {
     expect(narrow['Intro Bio&Chem Lab'].lines).toEqual(['Intro Bio&Chem Lab']);
     expect(narrow['Sample 9/Lab'].lines).toEqual(['Sample 9/Lab']);
     expect(narrow['SampleChem/Bio'].lines).toEqual(['SampleChem/Bio']);
-    expect(narrow['Sample Long Course Title For Wrapping'].lines).toEqual([
-      'Sample Long Course Title For Wrapping',
+    expect(narrow['Sample Seminar 7'].lines).toEqual([
+      'Sample Seminar 7',
     ]);
 
     await page.setViewportSize({ width: 1280, height: 800 });

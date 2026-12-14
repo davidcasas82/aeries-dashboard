@@ -24,9 +24,9 @@ def student_with_aeries():
         "name": "Kid",
         "sn": "1",
         "classes": [
-            {"period": 4, "course_name": "US History", "teacher": "Healey", "percent": "88", "mark": "B+"},
-            {"period": 5, "course_name": "Algebra 2", "teacher": "Smith", "percent": "81", "mark": "B-"},
-            {"period": 6, "course_name": "Biology", "teacher": "Chung", "percent": "93", "mark": "A"},
+            {"period": 4, "course_name": "US History", "teacher": "TeacherA", "percent": "88", "mark": "B+"},
+            {"period": 5, "course_name": "Algebra 2", "teacher": "TeacherC", "percent": "81", "mark": "B-"},
+            {"period": 6, "course_name": "Biology", "teacher": "TeacherB", "percent": "93", "mark": "A"},
         ],
         "assignments_by_class": [
             {
@@ -84,8 +84,8 @@ def attach(student, export=None):
 
 class CourseMappingTests(unittest.TestCase):
     def test_period_parsing(self):
-        self.assertEqual(classroom.classroom_period({"name": "P5- Alg 2 Smith Period 5"}), 5)
-        self.assertEqual(classroom.classroom_period({"name": "US Hist Media - Healey - 4 4"}), 4)
+        self.assertEqual(classroom.classroom_period({"name": "P5- Alg 2 TeacherC Period 5"}), 5)
+        self.assertEqual(classroom.classroom_period({"name": "US Hist Media - TeacherA - 4 4"}), 4)
         self.assertEqual(classroom.classroom_period({"name": "Tech of Biology - Period 6 Period 6"}), 6)
         self.assertEqual(classroom.classroom_period({"name": "English 9", "section": "Period 2"}), 2)
         self.assertIsNone(classroom.classroom_period({"name": "Robotics Club"}))
@@ -106,25 +106,25 @@ class CourseMappingTests(unittest.TestCase):
 
     def test_maps_real_schedule_shapes(self):
         classes = [
-            {"period": 0, "course_name": "Bus of Gaming", "teacher": "Licciardo, D"},
-            {"period": 1, "course_name": "Mkt Adv GrphDes", "teacher": "Chung, L"},
-            {"period": 2, "course_name": "Engineering Geo", "teacher": "Stadel, A"},
+            {"period": 0, "course_name": "Bus of Gaming", "teacher": "TeacherG, D"},
+            {"period": 1, "course_name": "Mkt Adv GrphDes", "teacher": "TeacherB, L"},
+            {"period": 2, "course_name": "Engineering Geo", "teacher": "TeacherH, A"},
             {"period": 3, "course_name": "COMM 1 (IVC)", "teacher": "ROP, &"},
-            {"period": 4, "course_name": "PE Course 1", "teacher": "Gray-Burrell, T"},
-            {"period": 5, "course_name": "Eng 9 Entre", "teacher": "McCarty Ku, A"},
-            {"period": 6, "course_name": "Tech of Biology", "teacher": "Johnson, D"},
-            {"period": 7, "course_name": "Point Break", "teacher": "Healey, M"},
-            {"period": 8, "course_name": "WrldHis by Dsgn", "teacher": "Healey, M"},
+            {"period": 4, "course_name": "PE Course 1", "teacher": "TeacherK, T"},
+            {"period": 5, "course_name": "Eng 9 Entre", "teacher": "TeacherJ, A"},
+            {"period": 6, "course_name": "Tech of Biology", "teacher": "TeacherI, D"},
+            {"period": 7, "course_name": "Point Break", "teacher": "TeacherA, M"},
+            {"period": 8, "course_name": "WrldHis by Dsgn", "teacher": "TeacherA, M"},
         ]
         courses = [
-            {"id": "pe", "name": "Period 4 - Coach Gray's PE Class", "section": "9th Grade - High School"},
+            {"id": "pe", "name": "Period 4 - Coach TeacherM's PE Class", "section": "9th Grade - High School"},
             {"id": "mkt", "name": "26-27 Marketing, Advertising & Graphic Design", "section": ""},
-            {"id": "eng", "name": "Eng 9 Entre - McCarty Ku - 5", "section": "5"},
+            {"id": "eng", "name": "Eng 9 Entre - TeacherJ - 5", "section": "5"},
             {"id": "p8", "name": "Period 8", "section": "8"},
-            {"id": "geo", "name": "2 • Geometry • Stadel", "section": "2"},
-            {"id": "bio", "name": "Tech of Biology - Johnson - 6", "section": "6"},
-            {"id": "pb", "name": "Healey - 7", "section": "7"},
-            {"id": "bog", "name": "Bus of Gaming - Licciardo - 0", "section": "0"},
+            {"id": "geo", "name": "2 • Geometry • TeacherH", "section": "2"},
+            {"id": "bio", "name": "Tech of Biology - TeacherI - 6", "section": "6"},
+            {"id": "pb", "name": "TeacherA - 7", "section": "7"},
+            {"id": "bog", "name": "Bus of Gaming - TeacherG - 0", "section": "0"},
             {"id": "scuba", "name": "SCUBA Leaders 2026-27", "section": ""},
             {"id": "code", "name": "Coding Quarter 2", "section": ""},
         ]
@@ -137,7 +137,7 @@ class CourseMappingTests(unittest.TestCase):
     def test_rescues_unique_weak_match(self):
         classes = [
             {"period": 2, "course_name": "Span 1 (IVC)", "teacher": "ROP, &"},
-            {"period": 4, "course_name": "US Hist Media", "teacher": "Healey, M"},
+            {"period": 4, "course_name": "US Hist Media", "teacher": "TeacherA, M"},
         ]
         courses = [
             {"id": "sp", "name": "Intro to Spanish", "section": ""},
@@ -150,12 +150,12 @@ class CourseMappingTests(unittest.TestCase):
 
     def test_one_aeries_class_per_course(self):
         classes = [
-            {"period": 1, "course_name": "Spanish 2", "teacher": "Ruiz"},
-            {"period": 2, "course_name": "Spanish 2", "teacher": "Ruiz"},
+            {"period": 1, "course_name": "Spanish 2", "teacher": "TeacherL"},
+            {"period": 2, "course_name": "Spanish 2", "teacher": "TeacherL"},
         ]
         courses = [
-            {"id": "a", "name": "Spanish 2 Ruiz", "section": "Period 2"},
-            {"id": "b", "name": "Spanish 2 Ruiz", "section": "Period 1"},
+            {"id": "a", "name": "Spanish 2 TeacherL", "section": "Period 2"},
+            {"id": "b", "name": "Spanish 2 TeacherL", "section": "Period 1"},
         ]
         mapping = classroom.map_courses_to_classes(courses, classes)
         self.assertEqual(mapping["a"]["period"], 2)
@@ -279,7 +279,7 @@ class ClassContextTests(unittest.TestCase):
 
     def test_signals(self):
         ctx = classroom.class_context(self.student, self.alg, TODAY, assignments=self.alg_rows)
-        self.assertEqual(ctx["course_name"], "P5- Alg 2 Smith Period 5")
+        self.assertEqual(ctx["course_name"], "P5- Alg 2 TeacherC Period 5")
         only = ctx["classroom_only"]
         self.assertEqual([e["title"] for e in only], ["Unit 3 Quiz Review"])
         self.assertEqual(only[0]["days_until_due"], 1)
@@ -404,7 +404,7 @@ def geometry_student():
         "name": "Kid",
         "sn": "2",
         "classes": [
-            {"period": 2, "course_name": "Engineering Geo", "teacher": "Stadel, A", "percent": "91", "mark": "A-"},
+            {"period": 2, "course_name": "Engineering Geo", "teacher": "TeacherH, A", "percent": "91", "mark": "A-"},
         ],
         "assignments_by_class": [
             {
@@ -446,7 +446,7 @@ class ExportV2ShapeTests(unittest.TestCase):
             "total": 3, "with_text": 2, "reused": 1, "failed": 0, "skipped_time_budget": 1,
         })
         folders = self.block["drive_folders"]
-        self.assertEqual([f["name"] for f in folders], ["2 • Geometry • Stadel", "Old Class 2025"])
+        self.assertEqual([f["name"] for f in folders], ["2 • Geometry • TeacherH", "Old Class 2025"])
         self.assertTrue(folders[0]["current_year"])
         self.assertFalse(folders[1]["current_year"])
         kid_file = folders[0]["files"][0]
@@ -459,7 +459,7 @@ class ExportV2ShapeTests(unittest.TestCase):
     def test_course_carries_teachers_topics_and_description(self):
         self.assertEqual(self.geo["aeries_period"], 2)
         self.assertEqual(self.geo["teachers"], [
-            {"name": "A. Stadel", "is_owner": True},
+            {"name": "A. TeacherH", "is_owner": True},
             {"name": "Co Teacher", "is_owner": False},
         ])
         self.assertEqual(self.geo["topics"], [{"id": "tp-1", "name": "Unit 1: Foundations"}])
@@ -536,7 +536,7 @@ class ExportV2ShapeTests(unittest.TestCase):
         geo_meta = self.student["classes"][0]
         rows = scraper.assignments_for_class(self.student, geo_meta)
         ctx = classroom.class_context(self.student, geo_meta, TODAY, assignments=rows)
-        self.assertEqual(ctx["teachers"], ["A. Stadel", "Co Teacher"])
+        self.assertEqual(ctx["teachers"], ["A. TeacherH", "Co Teacher"])
         upcoming = next(e for e in ctx["classroom_only"] if e["id"] == "w-cyu13")
         self.assertEqual(upcoming["days_until_due"], 1)
         self.assertEqual(upcoming["grade_category"], "Practice")
