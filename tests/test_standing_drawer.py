@@ -38,7 +38,7 @@ class StandingDrawerSmokeTests(unittest.TestCase):
             drawer.group(0),
         )
         self.assertIsNotNone(anchor)
-        self.assertEqual(anchor.group(1), "History")
+        self.assertEqual(anchor.group(1), "Grade history →")
         self.assertIn("historyLink.href = standingHistoryHref(student, course);", HTML)
         script = (
             _fn("standingHistoryHref")

@@ -23,7 +23,7 @@ FAKE_DOM = r"""
 const innerHtmlWrites = [];
 function fakeEl(tag) {
     const el = {
-        tagName: tag.toUpperCase(), className: '', attrs: {}, childNodes: [], _text: '',
+        tagName: tag.toUpperCase(), className: '', attrs: {}, dataset: {}, childNodes: [], _text: '',
         appendChild(child) { this.childNodes.push(child); return child; },
         replaceChildren() { this.childNodes = []; this._text = ''; },
         setAttribute(k, v) { this.attrs[k] = String(v); },
@@ -342,10 +342,15 @@ const out = vm.runInContext(`
             { class_name: '2-English Fixture', period: 2, assignments: [work('Old Packet', -6), work('Far Essay', 20)] },
         ],
     };
+    const mainEl = { className: '', innerHTML: '' };
+    const origGet = document.getElementById;
+    document.getElementById = (id) => (id === 'mainContent' ? mainEl : origGet(id));
     localInsights = { students: { '9001': input.up } };
-    let page = renderStudent(withLocalWriteUp(student), 0);
+    currentData = { students: [student], summer_break: false, school_session: {} };
+    renderHomeTab(student, 0);
+    const page = mainEl.innerHTML;
     const { section } = buildLocalInsights(localWriteUpFor(student), glanceStore[0].standing.map(c => c.course));
-    ({ page, section, standingAt: page.indexOf('glance-standing') });
+    ({ page, section, standingAt: page.indexOf('Current standing') });
 `, ctx);
 process.stdout.write(JSON.stringify({ page: out.page, standingAt: out.standingAt,
     notes: walk(out.section).map(n => n._text).filter(Boolean) }));
@@ -363,15 +368,13 @@ class NoDueBulletsTests(unittest.TestCase):
         page = got["page"]
         # The bullet list ("X has 1 past due.", "X has 1 due Nov 11.") is gone, empty line included.
         self.assertNotIn("glance-look-next", page)
-        self.assertNotIn("<ul", page)
         self.assertNotIn("past due.", page)
         self.assertNotIn("Nothing else outside this list.", page)
         self.assertNotIn("glance-look-next", HTML)
-        # Due soon still lists the assignment card; every class keeps its standing card.
-        self.assertIn('aria-label="Due soon"', page)
+        # Needs attention still lists the due-soon item; every class keeps its standing card.
+        self.assertIn('aria-label="Needs attention"', page)
         self.assertIn("Lab Worksheet", page)
-        self.assertIn('aria-label="Open Algebra Fixture"', page)
-        self.assertEqual(page.count('class="glance-grade"'), 2)
+        self.assertEqual(page.count('class="class-card card '), 2)
         self.assertGreater(got["standingAt"], 0)
         # Grade notes still build for the same kid.
         self.assertIn("Grade notes", got["notes"])

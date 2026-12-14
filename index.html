@@ -70,8 +70,10 @@
             <div>
                 <p class="glance-drawer-kicker" id="glanceDrawerKicker">Verified detail</p>
                 <h2 id="glanceDrawerTitle">Item details</h2>
-                <p class="glance-drawer-class" id="glanceDrawerClass"></p>
-                <a class="glance-history" id="glanceHistory" href="progress.html" hidden>History</a>
+                <div class="glance-drawer-subrow">
+                    <p class="glance-drawer-class" id="glanceDrawerClass"></p>
+                    <a class="glance-history" id="glanceHistory" href="progress.html" hidden>Grade history →</a>
+                </div>
                 <div class="glance-local-story" id="glanceLocalStory" hidden></div>
             </div>
             <button class="glance-close" id="glanceClose" type="button" aria-label="Close details">×</button>
@@ -98,6 +100,20 @@
             </div>
             <div class="glance-work-list" id="glanceWorkList" hidden></div>
         </div>
+    </aside>
+
+    <div class="glance-scrim work-scrim" id="workScrim" hidden></div>
+    <aside class="glance-drawer work-sheet" id="workSheet" role="dialog" aria-modal="true" aria-labelledby="workSheetTitle" aria-hidden="true">
+        <div class="glance-drawer-top">
+            <div>
+                <button type="button" class="work-sheet-back" id="workSheetBack" hidden></button>
+                <p class="glance-drawer-kicker" id="workSheetKicker">Assignment</p>
+                <h2 id="workSheetTitle">Assignment details</h2>
+                <p class="glance-drawer-class" id="workSheetClass"></p>
+            </div>
+            <button class="glance-close" id="workSheetClose" type="button" aria-label="Close">×</button>
+        </div>
+        <div class="glance-drawer-body" id="workSheetBody"></div>
     </aside>
 
     <div class="settings-overlay" id="settingsOverlay" hidden>
@@ -1560,6 +1576,7 @@
                 tag: tag.tag,
                 tag_zero: tag.tag_zero,
                 tag_top: tag.tag_top,
+                raw_item: item,
             };
         }
 
@@ -1695,7 +1712,7 @@
             return /\bmissing$/.test(bit) && !bit.startsWith('0 ');
         }
 
-        function renderGlanceWorkRow(row) {
+        function renderGlanceWorkRow(row, workIdx) {
             const score = row.score || 'Upcoming';
             const tone = row.badge_tone || (String(score).toLowerCase() === 'awaiting' ? 'awaiting' : (row.missing ? 'missing' : 'graded'));
             const desc = (row.description || '').trim();
@@ -1705,47 +1722,21 @@
             const toneClass = tone === 'graded'
                 ? (row.score_class ? ` ${esc(row.score_class)}` : '')
                 : ` ${esc(tone)}`;
-            const prose = desc ? `<div class="glance-work-prose">
-                <p class="glance-work-desc">${esc(desc)}</p>
-                <button type="button" class="glance-work-caret" aria-expanded="false" aria-label="Show full teacher note">▾</button>
-            </div>` : '';
             const kind = row.kind === 'summative' || row.kind === 'formative' ? row.kind : '';
             const tagText = String(row.tag == null ? (row.category || '') : row.tag).trim();
             const tagClass = row.tag_zero ? ' assn-status zero_weight' : (kind ? ` ${kind}` : '');
             const tag = tagText ? `<span class="glance-work-tag${tagClass}">${esc(tagText)}</span>` : '';
             const top = tag && row.tag_top ? '<span class="glance-work-top">weighs most</span>' : '';
-            const tags = tag ? `<p class="glance-work-tags">${tag}${top}</p>` : '';
-            return `<article class="glance-detail glance-work">
+            const tags = tag ? `<span class="glance-work-tags">${tag}${top}</span>` : '';
+            const descSnippet = desc ? `<span class="glance-work-desc glance-work-clamp">${esc(desc)}</span>` : '';
+            return `<button type="button" class="glance-detail glance-work glance-work-btn" data-class-work-idx="${workIdx}">
                 <span class="glance-work-name">${esc(row.name)}</span>
                 <span class="glance-work-score${toneClass}">${esc(score)}</span>
-                ${when ? `<p class="glance-work-when${late ? ' late' : ''}">${esc(when)}</p>` : ''}
-                ${prose}
-                ${status ? `<p class="glance-work-status${row.missing ? ' missing' : ''}">${esc(status)}</p>` : ''}
+                ${when ? `<span class="glance-work-when${late ? ' late' : ''}">${esc(when)}</span>` : ''}
+                ${descSnippet}
+                ${status ? `<span class="glance-work-status${row.missing ? ' missing' : ''}">${esc(status)}</span>` : ''}
                 ${tags}
-            </article>`;
-        }
-
-        function glanceBindProseCarets(root) {
-            if (!root) return;
-            root.querySelectorAll('.glance-work-prose').forEach(box => {
-                const line = box.querySelector('.glance-work-desc');
-                const caret = box.querySelector('.glance-work-caret');
-                if (!line || !caret) return;
-                const overflow = line.scrollHeight > line.clientHeight + 1;
-                box.classList.toggle('has-more', overflow);
-                if (!overflow) {
-                    caret.hidden = true;
-                    return;
-                }
-                caret.hidden = false;
-                caret.addEventListener('click', ev => {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    const open = box.classList.toggle('is-open');
-                    caret.setAttribute('aria-expanded', open ? 'true' : 'false');
-                    caret.setAttribute('aria-label', open ? 'Hide full teacher note' : 'Show full teacher note');
-                });
-            });
+            </button>`;
         }
 
         function renderGlanceWork(rows) {
@@ -1763,11 +1754,11 @@
                 { key: 'marked', label: 'Marked' },
             ];
             return groups.map(g => {
-                const items = rows.filter(r => r.bucket === g.key);
+                const items = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.bucket === g.key);
                 if (!items.length) return '';
                 return `<section class="glance-work-group">
                     <div class="glance-work-split" role="separator" aria-label="${esc(g.label)}"><span>${esc(g.label)}</span></div>
-                    ${items.map(renderGlanceWorkRow).join('')}
+                    ${items.map(({ r, i }) => renderGlanceWorkRow(r, i)).join('')}
                 </section>`;
             }).join('');
         }
@@ -2075,74 +2066,6 @@
             </button>`;
         }
 
-        function renderGlanceBand(band) {
-            if (!band) return '';
-            const items = band.items || [];
-            const groups = band.groups || [];
-            if (!items.length && !band.empty_line) return '';
-            let body;
-            if (groups.length) {
-                body = groups.map(group => {
-                    const label = group.label
-                        ? `<div class="glance-week-label">${esc(group.label)}</div>`
-                        : '';
-                    return `<div class="glance-week-group">${label}<div class="glance-action-list">${(group.items || []).map(glanceActionMarkup).join('')}</div></div>`;
-                }).join('');
-            } else if (items.length) {
-                body = `<div class="glance-action-list">${items.map(glanceActionMarkup).join('')}</div>`;
-            } else {
-                body = `<p class="glance-band-empty">${esc(band.empty_line)}</p>`;
-            }
-            const tap = items.length ? `<span class="glance-tap-note">Tap a class</span>` : '';
-            return `<section class="glance-band glance-card" aria-label="${esc(band.heading)}">
-                <div class="glance-section-head">
-                    <div>
-                        <h2>${esc(band.heading)}</h2>
-                        <p>${esc(band.subtitle || '')}</p>
-                    </div>
-                    ${tap}
-                </div>
-                ${body}
-            </section>`;
-        }
-
-        function renderGlance(student, idx, profiles) {
-            const g = buildGlance(student, profiles);
-            glanceStore[idx] = g;
-            const grades = (g.standing || []).map(card => {
-                const countHtml = (card.count_line || '')
-                    ? `<span class="glance-counts">${(card.count_line || '').split(' · ').map(bit => {
-                        return `<span class="${glanceCountAlert(bit) ? 'miss' : ''}">${esc(bit)}</span>`;
-                    }).join(' · ')}</span>`
-                    : '';
-                const trend = card.trend_symbol
-                    ? `<span class="glance-trend ${esc(card.trend)}"><span class="glance-trend-symbol" aria-hidden="true">${esc(card.trend_symbol)}</span><span class="glance-trend-text">${esc(card.trend_text)}</span></span>`
-                    : '';
-                return `
-                <button class="glance-grade" type="button" data-glance="${esc(card.id)}" aria-label="Open detail for ${esc(card.course)}, ${esc(card.mark)}, ${esc(card.percent)}, ${esc(card.trend_text)}">
-                    <span class="glance-course">${esc(card.course)}</span>
-                    <span class="glance-mark-row"><span class="glance-mark ${esc(card.grade_class || 'grade-none')}">${esc(card.mark)}</span><span class="glance-pct">${esc(card.percent)}</span></span>
-                    ${trend}
-                    <span class="glance-was" data-course="${esc(card.course)}" hidden></span>
-                    ${countHtml}
-                </button>`;
-            }).join('');
-            const bands = renderGlanceBand(g.bands.due_soon || g.bands.focus);
-            return `<div class="glance" id="glance-${idx}">
-                ${bands ? `<div class="glance-bands">${bands}</div>` : ''}
-                <section class="glance-standing glance-card">
-                    <div class="glance-section-head">
-                        <div>
-                            <h2>Current standing</h2>
-                            <p>Every class · mark, percent, seven-day trend. Tap a class for its assignments and history.</p>
-                        </div>
-                        <span class="glance-tap-note">Tap a grade for details</span>
-                    </div>
-                    <div class="glance-grade-grid">${grades}</div>
-                </section>
-            </div>`;
-        }
-
         // ── Local grade notes (the mini's write-ups) ─────────────────────────
         // Every story, tag and class title below goes in with textContent only, never as markup.
 
@@ -2354,6 +2277,7 @@
             const drawer = document.getElementById('glanceDrawer');
             const scrim = document.getElementById('glanceScrim');
             if (!drawer || !item) return;
+            activeGlanceCard = item;
             glanceLastFocus = opener || document.activeElement;
             const kickerEl = document.getElementById('glanceDrawerKicker');
             const kicker = (item.drawer && item.drawer.kicker) || 'Verified detail';
@@ -2382,6 +2306,9 @@
             }
             const localStoryEl = document.getElementById('glanceLocalStory');
             fillLocalStory(localStoryEl, item.local_story || '');
+            localStoryEl.querySelectorAll('li, p').forEach(node => {
+                node.textContent = preventLoneGradeWrap(node.textContent);
+            });
             const work = item.drawer && Array.isArray(item.drawer.work) ? item.drawer.work : null;
             const itemDepth = document.getElementById('glanceItemDepth');
             const workList = document.getElementById('glanceWorkList');
@@ -2398,9 +2325,6 @@
                 document.getElementById('glanceAeriesStatus').textContent = (item.drawer && item.drawer.aeries) || '';
             }
             drawer.classList.add('open');
-            if (work) {
-                requestAnimationFrame(() => glanceBindProseCarets(workList));
-            }
             scrim.hidden = false;
             scrim.classList.add('open');
             drawer.setAttribute('aria-hidden', 'false');
@@ -2623,7 +2547,7 @@
                     if (summer) {
                         html = `Summer break · updated <span class="nowrap">${esc(dateStr)}</span>`;
                     } else if (veryStale) {
-                        html = `Not updated since <span class="nowrap">${esc(`${dateStr}, ${hourStr}`)}</span>`;
+                        html = `Not updated since <span class="nowrap">${esc(`${dateStr}, ${timeStr} PT`)}</span>`;
                     } else {
                         const when = isToday ? `${timeStr} PT` : `${dateStr} ${timeStr} PT`;
                         html = `Aeries updated <span class="nowrap">${esc(when)}</span>`;
@@ -2652,13 +2576,290 @@
             });
         }
 
+        function isDueInSevenDays(item) {
+            const d = daysFromToday(glanceParseDay(item && (item.due_date || item.due_iso)));
+            return d != null && d >= 0 && d <= 7;
+        }
+
         function upcomingWorkBuckets(student) {
             const items = studentWorkItems(student);
             const missing = sortItemsByDue(items.filter(it => it.bucket === 'missing'));
             const upcoming = sortItemsByDue(items.filter(it => it.bucket === 'upcoming'));
+            const dueSoon = upcoming.filter(isDueInSevenDays);
             const waiting = sortItemsByDue(items.filter(it => it.bucket === 'waiting'));
             const all = sortItemsByDue([...missing, ...upcoming, ...waiting]);
-            return { missing, upcoming, waiting, all };
+            return { missing, dueSoon, upcoming, waiting, all };
+        }
+
+        function preventLoneGradeWrap(text) {
+            return String(text || '')
+                .replace(/\b(the|an|a|to|from)\s+([A-F][+-]?)(?=$|[\s.,;:!?)])/g, '$1\u00A0$2')
+                .replace(/\s+([A-F][+-]?)(?=$|[.,;:!?)])/g, '\u00A0$1');
+        }
+
+        function categoryWeightFor(student, courseName, categoryName) {
+            if (!categoryName) return null;
+            const normCourse = normalizeName(courseName);
+            const normCat = normalizeName(categoryName);
+            if (progressDoc && student) {
+                const block = selectedStudent(progressDoc, student.sn);
+                const cls = block && (block.classes || []).find(c => normalizeName(c.course) === normCourse);
+                const spot = cls && (cls.weak_spots || []).find(s => normalizeName(s.name) === normCat);
+                if (spot && spot.weight != null && Number(spot.weight) > 0) return Number(spot.weight);
+            }
+            const viewClasses = (student && student.view && student.view.classes) || [];
+            const vc = viewClasses.find(c => normalizeName(c.course_name) === normCourse);
+            const cats = (vc && (vc.categories || vc.category_weights)) || [];
+            if (Array.isArray(cats)) {
+                const hit = cats.find(c => normalizeName(c.name || c.category) === normCat);
+                if (hit && hit.weight != null && Number(hit.weight) > 0) return Number(hit.weight);
+            }
+            return null;
+        }
+
+        function formatImpactPoints(raw) {
+            const s = String(raw == null ? '' : raw).trim();
+            if (!s) return '';
+            return /\bpts?\b/i.test(s) ? s : `${s} pts`;
+        }
+
+        function titleTokens(str) {
+            return String(str || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+        }
+
+        function tokenSubset(shorter, longer) {
+            if (!shorter.length || shorter.length > longer.length) return false;
+            const bag = new Set(longer);
+            return shorter.every(t => bag.has(t));
+        }
+
+        function itemScoreText(item) {
+            if (!item) return '';
+            if (item.points_earned != null && item.points_possible != null) {
+                return `${item.points_earned}/${item.points_possible}`;
+            }
+            return String(item.score_raw || '').trim();
+        }
+
+        function findAssignmentGradeImpact(student, item) {
+            if (!progressDoc || !student || !item) return null;
+            const block = selectedStudent(progressDoc, student.sn);
+            if (!block) return null;
+            const normCourse = normalizeName(item.class_name || item.course);
+            const rawTitle = item.title || item.name || item.description || '';
+            const normTitle = normalizeName(rawTitle);
+            if (!normTitle) return null;
+            const cls = (block.classes || []).find(c => normalizeName(c.course) === normCourse);
+            if (!cls) return null;
+            const moves = [...(cls.recent || []), ...(cls.earlier || [])];
+            const candidates = [];
+            for (const move of moves) {
+                for (const imp of (move.impacts || [])) {
+                    candidates.push({ move, imp, impTitle: normalizeName(imp.title) });
+                }
+            }
+            const toResult = ({ move, imp }) => ({
+                course: cls.course,
+                direction: imp.direction || '',
+                points: formatImpactPoints(imp.points),
+                score: imp.score || '',
+                from_letter: move.from_letter || '',
+                from_percent: move.from_percent,
+                to_letter: move.to_letter || '',
+                to_percent: move.to_percent,
+                when: move.when || '',
+            });
+
+            const itemNumber = item.number != null && String(item.number).trim() !== '' ? String(item.number).trim() : '';
+            const itemDue = String(item.due_date || item.due_iso || '').slice(0, 10);
+            const itemScore = itemScoreText(item);
+
+            // 1. Exact Aeries assignment number match if present on both
+            if (itemNumber) {
+                const byNum = candidates.filter(({ imp }) => imp.number != null && String(imp.number).trim() === itemNumber);
+                if (byNum.length === 1) return toResult(byNum[0]);
+            }
+
+            // 2. Exact normalized title match (disambiguate by due date, then score, then most recent)
+            const exact = candidates.filter(c => c.impTitle && c.impTitle === normTitle);
+            if (exact.length === 1) return toResult(exact[0]);
+            if (exact.length > 1) {
+                if (itemDue) {
+                    const byDue = exact.filter(({ move, imp }) =>
+                        String(imp.due_date || '').slice(0, 10) === itemDue || String(move.date || '').slice(0, 10) === itemDue
+                    );
+                    if (byDue.length) return toResult(byDue[0]);
+                }
+                if (itemScore) {
+                    const byScore = exact.filter(({ imp }) => String(imp.score || '').trim() === itemScore);
+                    if (byScore.length) return toResult(byScore[0]);
+                }
+                return toResult(exact[0]);
+            }
+
+            // 3. Loose match only when whole-word tokens match, a secondary signal (score or due date) confirms it,
+            //    and exactly one candidate fits (prevents "Quiz 1" <-> "Quiz 10" or "Unit 2 Test" <-> "Unit 2 Test Retake").
+            const itemToks = titleTokens(rawTitle);
+            const loose = candidates.filter(({ move, imp }) => {
+                const impToks = titleTokens(imp.title);
+                if (!impToks.length) return false;
+                const tokensMatch = tokenSubset(itemToks, impToks) || tokenSubset(impToks, itemToks);
+                if (!tokensMatch) return false;
+                const scoreMatches = Boolean(itemScore && imp.score && String(imp.score).trim() === itemScore);
+                const dueMatches = Boolean(itemDue && (String(imp.due_date || '').slice(0, 10) === itemDue || String(move.date || '').slice(0, 10) === itemDue));
+                return scoreMatches || dueMatches;
+            });
+            if (loose.length === 1) return toResult(loose[0]);
+            return null;
+        }
+
+        let currentWorkItemsById = new Map();
+        let activeGlanceCard = null;
+        let workSheetReturnFocus = null;
+        let workSheetFromClass = null;
+
+        function indexWorkItems(items) {
+            currentWorkItemsById = new Map();
+            (items || []).forEach(it => {
+                if (it && it.id) currentWorkItemsById.set(String(it.id), it);
+            });
+        }
+
+        function closeWorkSheet(opts) {
+            const sheet = document.getElementById('workSheet');
+            const scrim = document.getElementById('workScrim');
+            if (!sheet || !sheet.classList.contains('open')) return;
+            sheet.classList.remove('open');
+            sheet.setAttribute('aria-hidden', 'true');
+            if (scrim) {
+                scrim.classList.remove('open');
+                scrim.hidden = true;
+            }
+            const backCard = opts && opts.returnToClass ? workSheetFromClass : null;
+            workSheetFromClass = null;
+            if (backCard) {
+                openGlanceDrawer(backCard, workSheetReturnFocus);
+            } else if (workSheetReturnFocus && typeof workSheetReturnFocus.focus === 'function') {
+                workSheetReturnFocus.focus();
+            }
+            workSheetReturnFocus = null;
+        }
+
+        function openWorkSheet(item, opts) {
+            const sheet = document.getElementById('workSheet');
+            const scrim = document.getElementById('workScrim');
+            if (!sheet || !item) return;
+            const student = (currentData && currentData.students && currentData.students[activeStudentIndex]) || null;
+            const fromClass = (opts && opts.fromClass) || null;
+            workSheetFromClass = fromClass;
+            workSheetReturnFocus = (opts && opts.opener) || document.activeElement;
+
+            const backBtn = document.getElementById('workSheetBack');
+            if (backBtn) {
+                if (fromClass) {
+                    backBtn.textContent = `← ${fromClass.course || 'Back to class'}`;
+                    backBtn.hidden = false;
+                } else {
+                    backBtn.hidden = true;
+                }
+            }
+
+            const title = item.title || item.name || item.description || 'Assignment';
+            const course = item.class_name || (fromClass && fromClass.course) || '';
+            const dueRaw = item.due_date || item.due_iso || '';
+            const tile = formatTileDate(dueRaw);
+            const dueDateObj = glanceParseDay(dueRaw);
+            const relDays = daysFromToday(dueDateObj);
+            const relCopy = relDays === 0 ? 'today'
+                : relDays === 1 ? 'tomorrow'
+                : relDays === -1 ? 'yesterday'
+                : (relDays != null && relDays > 1 ? `in ${relDays} days`
+                    : (relDays != null && relDays < -1 ? `${Math.abs(relDays)} days ago` : ''));
+            const dueDisplay = tile.label
+                ? `${tile.label}${relCopy ? ` · ${relCopy}` : ''}`
+                : 'No due date';
+
+            const badge = glanceWorkBadge(item, item.bucket === 'waiting' ? 'past_due' : (item.bucket === 'upcoming' ? 'coming_up' : undefined));
+            const statusText = badge.tone === 'missing' ? 'Missing'
+                : badge.tone === 'graded' ? 'Graded'
+                : (item.turned_in_on || glanceSubmitted(item)) ? 'Turned in · waiting on a grade'
+                : badge.tone === 'awaiting' ? 'Waiting on a grade'
+                : 'Upcoming';
+
+            const pct = item.percentage != null
+                ? Number(item.percentage)
+                : (item.points_earned != null && item.points_possible ? (Number(item.points_earned) / Number(item.points_possible)) * 100 : null);
+            const scoreDisplay = item.points_earned != null && item.points_possible != null
+                ? `${item.points_earned}/${item.points_possible}${pct != null && Number.isFinite(pct) ? ` (${Math.round(pct)}%)` : ''}`
+                : (item.score_raw || (badge.tone === 'graded' ? badge.text : (item.points_possible ? `${item.points_possible} pts possible` : 'Not graded yet')));
+
+            const weight = categoryWeightFor(student, course, item.category);
+            const categoryDisplay = item.category
+                ? `${item.category}${weight ? ` · ${weight}% of grade` : ''}`
+                : '—';
+            const topicDisplay = item.topic || '—';
+
+            const impact = findAssignmentGradeImpact(student, { ...item, class_name: course, title });
+            const impactHtml = impact
+                ? `<section class="work-impact ${esc(impact.direction || '')}" aria-label="Grade impact">
+                    <span class="work-impact-label">How it moved ${esc(impact.course)}</span>
+                    <p class="work-impact-line">Moved grade <strong>${esc(impact.direction)} ${esc(impact.points)}</strong> · <span class="nowrap">${esc(impact.from_letter)} ${esc(impact.from_percent)}% → ${esc(impact.to_letter)} ${esc(impact.to_percent)}%</span>${impact.when ? ` (${esc(impact.when)})` : ''}</p>
+                </section>`
+                : '';
+
+            const instructionsHtml = item.instructions
+                ? `<section class="glance-detail">
+                    <span class="glance-detail-label">Instructions</span>
+                    <p class="glance-teacher-words">${esc(item.instructions)}</p>
+                </section>`
+                : '';
+
+            const extraBits = [];
+            if (Array.isArray(item.rubric) && item.rubric.length) extraBits.push(`${item.rubric.length} rubric criteria`);
+            if (Array.isArray(item.materials) && item.materials.length) extraBits.push(`${item.materials.length} attachment${item.materials.length === 1 ? '' : 's'}`);
+            const extrasHtml = extraBits.length
+                ? `<section class="glance-detail"><span class="glance-detail-label">Classroom details</span><p class="glance-teacher-words">${esc(extraBits.join(' · '))}</p></section>`
+                : '';
+
+            const classCard = !fromClass && course ? findStandingCardByCourse(activeStudentIndex, course) : null;
+            const openClassHtml = classCard
+                ? `<div class="work-sheet-foot"><button type="button" class="btn btn-secondary btn-block" data-work-open-class="${esc(classCard.id)}">Open ${esc(course)}</button></div>`
+                : '';
+
+            document.getElementById('workSheetKicker').textContent = statusText;
+            document.getElementById('workSheetTitle').textContent = title;
+            document.getElementById('workSheetClass').textContent = course;
+            document.getElementById('workSheetBody').innerHTML = `
+                <div class="work-hero">
+                    <span class="work-status-pill ${esc(badge.tone)}">${esc(statusText)}</span>
+                    <span class="work-hero-score">${esc(scoreDisplay)}</span>
+                </div>
+                ${impactHtml}
+                <dl class="work-meta-grid">
+                    <div class="work-meta-row"><dt>Due date</dt><dd>${esc(dueDisplay)}</dd></div>
+                    <div class="work-meta-row"><dt>Score</dt><dd>${esc(scoreDisplay)}</dd></div>
+                    <div class="work-meta-row"><dt>Status</dt><dd>${esc(statusText)}</dd></div>
+                    <div class="work-meta-row"><dt>Category</dt><dd>${esc(categoryDisplay)}</dd></div>
+                    <div class="work-meta-row"><dt>Topic</dt><dd>${esc(topicDisplay)}</dd></div>
+                </dl>
+                ${instructionsHtml}
+                ${extrasHtml}
+                ${openClassHtml}`;
+
+            if (fromClass) {
+                const gd = document.getElementById('glanceDrawer');
+                const gs = document.getElementById('glanceScrim');
+                if (gd) { gd.classList.remove('open'); gd.setAttribute('aria-hidden', 'true'); }
+                if (gs) { gs.classList.remove('open'); gs.hidden = true; }
+            }
+            if (scrim) {
+                scrim.hidden = false;
+                scrim.classList.add('open');
+            }
+            sheet.classList.add('open');
+            sheet.setAttribute('aria-hidden', 'false');
+            const closeBtn = document.getElementById('workSheetClose');
+            if (closeBtn) closeBtn.focus();
         }
 
         function formatHumanDay(iso) {
@@ -2723,19 +2924,24 @@
                 tags.forEach(([, label, kind]) => {
                     const badge = document.createElement('span');
                     badge.className = `badge ${kind}`;
-                    badge.innerHTML = kind === 'risk' ? riskBadgeSvg() : winBadgeSvg();
-                    badge.appendChild(document.createTextNode(label));
+                    const mark = document.createElement('span');
+                    mark.setAttribute('aria-hidden', 'true');
+                    mark.textContent = kind === 'risk' ? '▲' : '★';
+                    const text = document.createElement('span');
+                    text.textContent = label;
+                    badge.appendChild(mark);
+                    badge.appendChild(text);
                     nhead.appendChild(badge);
                 });
                 art.appendChild(nhead);
 
                 if (note && note.bullets.length) {
                     const ul = document.createElement('ul');
-                    note.bullets.forEach(b => ul.appendChild(textEl('li', '', b)));
+                    note.bullets.forEach(b => ul.appendChild(textEl('li', '', preventLoneGradeWrap(b))));
                     art.appendChild(ul);
                 } else {
                     const ul = document.createElement('ul');
-                    ul.appendChild(textEl('li', '', story));
+                    ul.appendChild(textEl('li', '', preventLoneGradeWrap(story)));
                     art.appendChild(ul);
                 }
 
@@ -2757,13 +2963,11 @@
             glanceStore[idx] = g;
 
             const buckets = upcomingWorkBuckets(cleanStudent);
+            indexWorkItems(studentWorkItems(cleanStudent));
             const missingItems = buckets.missing;
             const waitingItems = buckets.waiting;
             const upcomingItems = buckets.upcoming;
-            const dueSoonItems = upcomingItems.filter(it => {
-                const d = daysFromToday(glanceParseDay(it.due_date || it.due_iso));
-                return d != null && d >= 0 && d <= 7;
-            });
+            const dueSoonItems = buckets.dueSoon;
 
             const todayLabel = new Date().toLocaleDateString('en-US', {
                 weekday: 'long',
@@ -2817,9 +3021,8 @@
             const attnRows = [];
             missingItems.slice(0, 2).forEach(it => {
                 const tile = formatTileDate(it.due_date || it.due_iso);
-                const card = findStandingCardByCourse(idx, it.class_name);
                 attnRows.push(`<li>
-                    <button type="button" class="attn-item missing" ${card ? `data-glance="${esc(card.id)}"` : 'data-go-tab="upcoming"'}>
+                    <button type="button" class="attn-item missing" data-work-id="${esc(it.id)}">
                         <span class="date-tile t-missing"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
@@ -2832,11 +3035,10 @@
             });
             dueSoonItems.slice(0, 2).forEach(it => {
                 const tile = formatTileDate(it.due_date || it.due_iso);
-                const card = findStandingCardByCourse(idx, it.class_name);
                 const days = daysFromToday(glanceParseDay(it.due_date || it.due_iso));
                 const rel = days === 0 ? 'today' : days === 1 ? 'tomorrow' : (days != null && days > 1 ? `in ${days} days` : '');
                 attnRows.push(`<li>
-                    <button type="button" class="attn-item due" ${card ? `data-glance="${esc(card.id)}"` : 'data-go-tab="upcoming"'}>
+                    <button type="button" class="attn-item due" data-work-id="${esc(it.id)}">
                         <span class="date-tile t-due"><span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span></span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
@@ -2954,25 +3156,36 @@
         }
 
         function renderUpcomingTab(student, idx) {
-            const { missing, waiting, upcoming, all: allActive } = upcomingWorkBuckets(student);
+            indexWorkItems(studentWorkItems(student));
+            const { missing, dueSoon, waiting, all: allActive } = upcomingWorkBuckets(student);
 
             const filtered = upcomingFilter === 'missing' ? missing
                 : upcomingFilter === 'waiting' ? waiting
-                : upcomingFilter === 'due' ? upcoming
+                : upcomingFilter === 'due' ? dueSoon
                 : allActive;
 
             const rowsHtml = filtered.map(it => {
                 const tile = formatTileDate(it.due_date || it.due_iso);
-                const card = findStandingCardByCourse(idx, it.class_name);
+                const dueDays = daysFromToday(glanceParseDay(it.due_date || it.due_iso));
                 const tileClass = it.bucket === 'missing' ? 't-missing' : it.bucket === 'waiting' ? 't-wait' : 't-due';
                 const tileInner = it.bucket === 'waiting'
                     ? clockSvg()
                     : `<span class="dt-dow">${esc(tile.dow)}</span><span class="dt-day">${esc(tile.day)}</span>`;
-                const subText = it.bucket === 'missing'
-                    ? `${it.class_name} · Missing`
+                const relPrefix = dueDays === 0 ? 'Today · '
+                    : dueDays === 1 ? 'Tomorrow · '
+                    : (dueDays != null && dueDays > 1 && dueDays <= 7 ? `In ${dueDays} days · ` : 'Due ');
+                const dueLead = it.bucket === 'missing'
+                    ? (tile.label ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : 'Missing')
                     : it.bucket === 'waiting'
-                        ? `${it.class_name} · ${it.turned_in_on ? 'Turned in · waiting on a grade' : 'Waiting on a grade'}`
-                        : `${it.class_name}${it.points_possible ? ` · ${it.points_possible} pts` : ''}`;
+                        ? (tile.label ? `Due <span class="nowrap">${esc(tile.label)}</span> · ${it.turned_in_on ? 'Turned in' : 'Waiting on a grade'}` : 'Waiting on a grade')
+                        : (tile.label ? `${esc(relPrefix)}<span class="nowrap">${esc(tile.label)}</span>` : 'No due date');
+                const weight = categoryWeightFor(student, it.class_name, it.category);
+                const weightParts = [];
+                if (it.category) weightParts.push(weight ? `${it.category} · ${weight}%` : it.category);
+                if (it.points_possible) weightParts.push(`${it.points_possible} pts`);
+                const weightHtml = weightParts.length
+                    ? `<span class="weight-pill">${esc(weightParts.join(' · '))}</span>`
+                    : '';
                 const tags = [];
                 if (it.topic) tags.push(it.topic);
                 if (Array.isArray(it.rubric) && it.rubric.length) tags.push(`${it.rubric.length} rubric criteria`);
@@ -2981,12 +3194,15 @@
                     ? `<span class="work-tags">${tags.map(t => `<span class="work-tag">${esc(t)}</span>`).join('')}</span>`
                     : '';
                 return `<li>
-                    <button type="button" class="attn-item ${esc(it.bucket)}" ${card ? `data-glance="${esc(card.id)}"` : ''}>
+                    <button type="button" class="attn-item upcoming-row ${esc(it.bucket)}" data-work-id="${esc(it.id)}">
                         <span class="date-tile ${tileClass}">${tileInner}</span>
                         <span>
+                            <span class="ai-due-front ${it.bucket === 'missing' ? 'missing' : it.bucket === 'waiting' ? 'wait' : ''}">${dueLead}</span>
                             <span class="ai-title">${esc(it.title)}</span>
-                            <span class="ai-sub">${esc(subText)}</span>
-                            <span class="ai-when ${it.bucket === 'missing' ? 'missing' : it.bucket === 'waiting' ? 'wait' : ''}">${tile.label ? (it.bucket === 'missing' ? `Was due <span class="nowrap">${esc(tile.label)}</span>` : `Due <span class="nowrap">${esc(tile.label)}</span>`) : ''}</span>
+                            <span class="ai-sub-row">
+                                <span class="ai-sub">${esc(it.class_name)}</span>
+                                ${weightHtml}
+                            </span>
                             ${tagsHtml}
                         </span>
                         ${chevronSvg()}
@@ -3004,7 +3220,7 @@
                 <div class="filter-row" role="group" aria-label="Filter upcoming work">
                     <button type="button" class="pill-btn ${upcomingFilter === 'all' ? 'on' : ''}" data-up-filter="all">All (${allActive.length})</button>
                     <button type="button" class="pill-btn ${upcomingFilter === 'missing' ? 'on' : ''}" data-up-filter="missing">Missing (${missing.length})</button>
-                    <button type="button" class="pill-btn ${upcomingFilter === 'due' ? 'on' : ''}" data-up-filter="due">Due soon (${upcoming.length})</button>
+                    <button type="button" class="pill-btn ${upcomingFilter === 'due' ? 'on' : ''}" data-up-filter="due">Due in 7 days (${dueSoon.length})</button>
                     <button type="button" class="pill-btn ${upcomingFilter === 'waiting' ? 'on' : ''}" data-up-filter="waiting">Waiting (${waiting.length})</button>
                 </div>
                 <section class="card section-card">
@@ -3013,14 +3229,15 @@
         }
 
         function renderDoneTab(student, idx) {
-            const items = studentWorkItems(student).filter(it => it.bucket === 'done');
+            const allWork = studentWorkItems(student);
+            indexWorkItems(allWork);
+            const items = allWork.filter(it => it.bucket === 'done');
             const classes = [...new Set(items.map(it => it.class_name).filter(Boolean))];
             const shown = doneClassFilter === 'all'
                 ? items
                 : items.filter(it => it.class_name === doneClassFilter);
 
             const rowsHtml = shown.map(it => {
-                const card = findStandingCardByCourse(idx, it.class_name);
                 const pct = it.percentage != null
                     ? Number(it.percentage)
                     : (it.points_earned != null && it.points_possible ? (Number(it.points_earned) / Number(it.points_possible)) * 100 : null);
@@ -3030,7 +3247,7 @@
                     : (it.score_raw || (pct != null ? `${Math.round(pct)}%` : 'Done'));
                 const tile = formatTileDate(it.due_date || it.due_iso || it.date_completed);
                 return `<li>
-                    <button type="button" class="attn-item done" ${card ? `data-glance="${esc(card.id)}"` : ''}>
+                    <button type="button" class="attn-item done" data-work-id="${esc(it.id)}">
                         <span class="score-pill ${tone}">${esc(scoreText)}</span>
                         <span>
                             <span class="ai-title">${esc(it.title)}</span>
@@ -3086,7 +3303,7 @@
 
         function impacts(move) {
             const lines = (move.impacts || []).map((item) =>
-                `<div class="prog-hit"><span class="name">${esc(item.title)}</span><span class="meta">${esc(item.score)} · <span class="${esc(item.direction)}">${esc(item.direction)} ${esc(item.points)}</span></span></div>`
+                `<div class="prog-hit"><span class="name">${esc(item.title)}</span><span class="meta">${esc(item.score)} · <span class="${esc(item.direction)}">${esc(item.direction)} ${esc(formatImpactPoints(item.points))}</span></span></div>`
             ).join('');
             const missing = move.missing ? `<p class="prog-miss">${esc(move.missing)}</p>` : '';
             return lines + missing;
@@ -3257,13 +3474,6 @@
                 </section>`;
         }
 
-        function renderStudent(student, idx) {
-            student = { ...student, classes: dedupeStudentClasses(student.classes || []) };
-            const profiles = profilesFromView(student) || buildClassProfiles(student);
-            if (!profiles.length) return '';
-            return renderGlance(student, idx, profiles);
-        }
-
         function renderActiveView(opts) {
             if (!currentData || !Array.isArray(currentData.students) || !currentData.students.length) return;
             const student = currentData.students[activeStudentIndex] || currentData.students[0];
@@ -3338,13 +3548,19 @@
                     const progCourseBtn = e.target.closest('[data-prog-course]');
                     if (progCourseBtn) {
                         progressCourse = progCourseBtn.dataset.progCourse || '';
-                        renderActiveView();
+                        renderActiveView({ scrollTop: true });
                         return;
                     }
                     const progBackBtn = e.target.closest('[data-prog-back]');
                     if (progBackBtn) {
                         progressCourse = '';
-                        renderActiveView();
+                        renderActiveView({ scrollTop: true });
+                        return;
+                    }
+                    const workBtn = e.target.closest('[data-work-id]');
+                    if (workBtn) {
+                        const hit = currentWorkItemsById.get(String(workBtn.dataset.workId));
+                        if (hit) openWorkSheet(hit, { opener: workBtn });
                         return;
                     }
                     const refreshBtn = e.target.closest('#refreshBtn');
@@ -3425,12 +3641,56 @@
             }
             document.getElementById('glanceClose').addEventListener('click', closeGlanceDrawer);
             document.getElementById('glanceScrim').addEventListener('click', closeGlanceDrawer);
+            const workList = document.getElementById('glanceWorkList');
+            if (workList) {
+                workList.addEventListener('click', (e) => {
+                    const rowBtn = e.target.closest('[data-class-work-idx]');
+                    if (!rowBtn || !activeGlanceCard || !activeGlanceCard.drawer || !Array.isArray(activeGlanceCard.drawer.work)) return;
+                    const idx = Number(rowBtn.dataset.classWorkIdx);
+                    const row = activeGlanceCard.drawer.work[idx];
+                    if (!row) return;
+                    const raw = row.raw_item || {};
+                    const normItem = {
+                        ...raw,
+                        title: row.name || raw.description || raw.name || raw.title || '',
+                        class_name: activeGlanceCard.course || '',
+                        category: raw.category || row.category || '',
+                        topic: (raw.classroom && raw.classroom.topic) || raw.topic || '',
+                        instructions: (raw.classroom && (raw.classroom.instructions || raw.classroom.description)) || raw.instructions || row.description || '',
+                        rubric: (raw.classroom && raw.classroom.rubric) || raw.rubric || [],
+                        materials: (raw.classroom && raw.classroom.materials) || raw.materials || [],
+                        turned_in_on: (raw.classroom && raw.classroom.turned_in_on) || raw.turned_in_on || '',
+                    };
+                    openWorkSheet(normItem, { fromClass: activeGlanceCard, opener: rowBtn });
+                });
+            }
+            const workClose = document.getElementById('workSheetClose');
+            if (workClose) workClose.addEventListener('click', () => closeWorkSheet());
+            const workScrim = document.getElementById('workScrim');
+            if (workScrim) workScrim.addEventListener('click', () => closeWorkSheet());
+            const workBack = document.getElementById('workSheetBack');
+            if (workBack) workBack.addEventListener('click', () => closeWorkSheet({ returnToClass: true }));
+            const workBody = document.getElementById('workSheetBody');
+            if (workBody) {
+                workBody.addEventListener('click', (e) => {
+                    const openCls = e.target.closest('[data-work-open-class]');
+                    if (!openCls) return;
+                    const card = glanceItemById(activeStudentIndex, openCls.dataset.workOpenClass);
+                    closeWorkSheet();
+                    if (card) openGlanceDrawer(card, openCls);
+                });
+            }
         }
 
         function setupKeyboard() {
             document.addEventListener('keydown', (e) => {
                 if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
                 if (e.key === 'Escape') {
+                    const ws = document.getElementById('workSheet');
+                    if (ws && ws.classList.contains('open')) {
+                        closeWorkSheet();
+                        return;
+                    }
                     closeGlanceDrawer();
                     const overlay = document.getElementById('settingsOverlay');
                     if (overlay && overlay.closeSettings) overlay.closeSettings();
