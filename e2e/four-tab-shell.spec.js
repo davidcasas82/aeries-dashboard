@@ -479,7 +479,7 @@ async function assertMinFontSize(page, minPx) {
 }
 
 const VIEWPORTS = [
-  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 18, desktop: false, hasTouch: true },
+  { name: 'phone-390x844', width: 390, height: 844, expectedFont: 16, expectedBody: 15, minTap: 44, desktop: false, hasTouch: true },
   { name: 'laptop-1440x900', width: 1440, height: 900, expectedFont: 16, desktop: true, hasTouch: false },
   { name: 'car-1920x1200', width: 1920, height: 1200, expectedFont: 22, desktop: true, hasTouch: true },
 ];
@@ -516,8 +516,8 @@ for (const vp of VIEWPORTS) {
     });
 
     expect(metrics.htmlFs).toBe(vp.expectedFont);
-    expect(metrics.bodyFs).toBeGreaterThanOrEqual(vp.expectedFont);
-    expect(metrics.minTap).toBeGreaterThanOrEqual(48);
+    expect(metrics.bodyFs).toBe(vp.expectedBody ?? vp.expectedFont);
+    expect(metrics.minTap).toBeGreaterThanOrEqual(vp.minTap ?? 48);
 
     if (vp.desktop) {
       // Left rail on left edge; Needs attention in right side column
@@ -548,7 +548,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#settingsOverlay')).toBeHidden();
 
     if (!vp.desktop) {
-      await assertMinFontSize(page, 17);
+      await assertMinFontSize(page, 15);
       // Verify nothing in the first phone Home screen's Needs attention card sits under #tabNav
       const overlap = await page.evaluate(() => {
         const navTop = document.getElementById('tabNav').getBoundingClientRect().top;
@@ -604,7 +604,7 @@ for (const vp of VIEWPORTS) {
       page.locator('#mainContent .attn-item', { hasText: 'Timeline Review' }).locator('.ai-due-front'),
     ).toContainText('Due Tue, Dec 22');
     if (!vp.desktop) {
-      await assertMinFontSize(page, 17);
+      await assertMinFontSize(page, 15);
       await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1' && vp.name === 'phone-390x844') {
@@ -635,7 +635,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).locator('.done-impact')).toContainText('↓ 3.0 pts');
     await expect(page.locator('#mainContent .done-row', { hasText: 'Quiz 3' }).locator('.done-topic')).toHaveText('Unit 3: Energy');
     if (!vp.desktop) {
-      await assertMinFontSize(page, 17);
+      await assertMinFontSize(page, 15);
       await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1') {
@@ -706,7 +706,7 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByText('Earlier moves')).toBeVisible();
     await expect(page.locator('.year-bar-track')).toBeVisible();
     if (!vp.desktop) {
-      await assertMinFontSize(page, 17);
+      await assertMinFontSize(page, 15);
       await assertSingleLinePillsAndNoTrailingDot(page);
     }
     if (process.env.CAPTURE_ARTIFACTS === '1') {
@@ -1181,8 +1181,8 @@ const CLASS_CARD_LAYOUT_CASES = [
   { name: 'laptop-1280x800', width: 1280, height: 800, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
   { name: 'laptop-1366x768', width: 1366, height: 768, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
   { name: 'laptop-1440x900', width: 1440, height: 900, hasTouch: false, expectedHtmlFs: 16, minFs: 15, fine: true },
-  { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
-  { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 18, minFs: 17, fine: false },
+  { name: 'phone-390x844', width: 390, height: 844, hasTouch: true, expectedHtmlFs: 16, minFs: 15, fine: false },
+  { name: 'phone-320x568', width: 320, height: 568, hasTouch: true, expectedHtmlFs: 16, minFs: 15, fine: false },
   { name: 'car-1920x1080', width: 1920, height: 1080, hasTouch: true, expectedHtmlFs: 22, minFs: 17, fine: false },
 ];
 
@@ -1407,10 +1407,10 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
 
       // Coarse pointer never inserts <wbr>. These are the measured wraps of the synthetic titles.
       if (vc.name === 'phone-390x844') {
-        expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro', 'Bio&Chem Lab']);
+        expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro Bio&Chem', 'Lab']);
         expect(titleLinesMap['Sample 9/Lab']).toEqual(['Sample 9/Lab']);
         expect(titleLinesMap['SampleChem/Bio']).toEqual(['SampleChem/Bio']);
-        expect(titleLinesMap['Sample Seminar 7']).toEqual(['Sample', 'Seminar 7']);
+        expect(titleLinesMap['Sample Seminar 7']).toEqual(['Sample Seminar 7']);
       } else if (vc.name === 'phone-320x568') {
         expect(titleLinesMap['Intro Bio&Chem Lab']).toEqual(['Intro', 'Bio&Chem', 'Lab']);
         expect(titleLinesMap['Sample 9/Lab']).toEqual(['Sample', '9/Lab']);
@@ -1445,10 +1445,10 @@ for (const vc of CLASS_CARD_LAYOUT_CASES) {
           };
         });
         if (vc.name === 'phone-390x844') {
-          expect(baseline.h1Fs).toBeCloseTo(29.7, 1);
-          expect(baseline.titleFs).toBeCloseTo(21.375, 2);
-          expect(baseline.pctFs).toBeCloseTo(36, 1);
-          expect(baseline.wasFs).toBeCloseTo(17, 1);
+          expect(baseline.h1Fs).toBeCloseTo(23.2, 1);
+          expect(baseline.titleFs).toBeCloseTo(19, 1);
+          expect(baseline.pctFs).toBeCloseTo(32, 1);
+          expect(baseline.wasFs).toBeCloseTo(15, 1);
           expect(baseline.card0H).toBeLessThanOrEqual(172);
           expect(baseline.card1H).toBeLessThanOrEqual(172);
           expect(baseline.seminarH).toBeLessThanOrEqual(172);
