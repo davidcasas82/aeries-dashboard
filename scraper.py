@@ -736,10 +736,27 @@ class _SwitchResult:
 _EXACT_ID_RE = re.compile(r"^student[-_ ]?id$", re.I)
 _EXACT_NAME_RE = re.compile(r"^student[-_ ]?name$", re.I)
 _BACKPACK_ID_RE = re.compile(r"txtBackpackStudentID$", re.I)
+_SAFE_LOG_TOKEN = re.compile(r"^[A-Za-z0-9#._-]+$")
+_NAME_CLASS_MARKERS = {
+    "studentname": "StudentName",
+    "student-name": "StudentName",
+    "student_name": "StudentName",
+}
+_ID_CLASS_MARKERS = {
+    "studentid": "student-id",
+    "student-id": "student-id",
+    "student_id": "student-id",
+}
+_SKIPPED_NAME_CLASSES = ("SchoolName", "StudentGrade")
 
 
 def _class_list(el):
     return [str(token) for token in (el.get("class") or [])]
+
+
+def _class_is(el, token):
+    folded = token.casefold()
+    return any(part.casefold() == folded for part in _class_list(el))
 
 
 def _is_id_field(el):
@@ -749,6 +766,14 @@ def _is_id_field(el):
     return any(_EXACT_ID_RE.match(token) for token in _class_list(el))
 
 
+def _is_portal_sn(el):
+    for attr in ("id", "name"):
+        folded = str(el.get(attr) or "").casefold()
+        if "ctl00" in folded and folded.endswith("_sn"):
+            return True
+    return False
+
+
 def _is_name_field(el):
     el_id = str(el.get("id") or "")
     if _EXACT_NAME_RE.match(el_id):
@@ -756,48 +781,357 @@ def _is_name_field(el):
     return any(_EXACT_NAME_RE.match(token) for token in _class_list(el))
 
 
-def _in_student_menu(el):
+def _walk_parents(el):
     node = el
     while node is not None and hasattr(node, "get"):
+        yield node
+        node = getattr(node, "parent", None)
+
+
+def _in_student_menu(el):
+    for node in _walk_parents(el):
         el_id = str(node.get("id") or "")
         if el_id.casefold() == "studentnamedropdownmenu":
             return True
         if any(token.casefold() == "studentnamedropdownoption" for token in _class_list(node)):
             return True
-        node = getattr(node, "parent", None)
     return False
 
 
-def header_identity(html, student):
-    soup = BeautifulSoup(html or "", "html.parser")
+def _ancestor_id_is(el, ident):
+    folded = ident.casefold()
+    return any(str(node.get("id") or "").casefold() == folded for node in _walk_parents(el))
+
+
+def _in_left_side(el):
+    return any(_class_is(node, "LeftSide") for node in _walk_parents(el))
+
+
+def _is_active_name_element(el):
+    if not _is_name_field(el) or _in_student_menu(el):
+        return False
+    in_header = _ancestor_id_is(el, "StudentNameDropDown") or _ancestor_id_is(
+        el, "AeriesFullPageStudentName"
+    )
+    if not in_header:
+        return False
+    if _in_left_side(el):
+        return True
+    parent = getattr(el, "parent", None)
+    if parent is None or not hasattr(parent, "get"):
+        return False
+    parent_id = str(parent.get("id") or "").casefold()
+    return parent_id in ("studentnamedropdown", "aeriesfullpagestudentname")
+
+
+def _inside_skipped_label(node, stop):
+    parent = getattr(node, "parent", None)
+    while parent is not None and parent is not stop:
+        if any(_class_is(parent, name) for name in _SKIPPED_NAME_CLASSES):
+            return True
+        parent = getattr(parent, "parent", None)
+    return False
+
+
+def _collapse_ws(value):
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _name_text(el):
+    chunks = []
+    for node in el.descendants:
+        if not isinstance(node, str):
+            continue
+        if _inside_skipped_label(node, el):
+            continue
+        chunks.append(str(node))
+    return _collapse_ws(" ".join(chunks))
+
+
+def _name_tokens(value):
+    text = _collapse_ws(value).casefold()
+    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+    text = text.replace("_", " ")
+    return [part for part in text.split() if part]
+
+
+def _one_extra_middle(longer, shorter):
+    if len(longer) != len(shorter) + 1 or len(shorter) < 2:
+        return False
+    if longer[0] == shorter[0] and longer[-1] == shorter[-1]:
+        long_mid = longer[1:-1]
+        short_mid = shorter[1:-1]
+        if len(long_mid) != len(short_mid) + 1:
+            return False
+        for index in range(len(long_mid)):
+            reduced = long_mid[:index] + long_mid[index + 1:]
+            if reduced == short_mid:
+                return True
+        return False
+    if len(shorter) != 2:
+        return False
+    if longer[:2] == list(reversed(shorter)):
+        return True
+    return longer[0] == shorter[-1] and longer[-1] == shorter[0]
+
+
+def _names_equivalent(expected, actual):
+    left = _name_tokens(expected)
+    right = _name_tokens(actual)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    if len(left) == 2 and len(right) == 2 and left == list(reversed(right)):
+        return True
+    if len(right) == len(left) + 1 and _one_extra_middle(right, left):
+        return True
+    if len(left) == len(right) + 1 and _one_extra_middle(left, right):
+        return True
+    return False
+
+
+def _tokens_cover(expected, actual):
+    need = _name_tokens(expected)
+    have = _name_tokens(actual)
+    if not need:
+        return False
+    remaining = list(have)
+    for token in need:
+        if token not in remaining:
+            return False
+        remaining.remove(token)
+    return True
+
+
+def _sibling_rows(student, others):
+    current = str((student or {}).get("sn") or "").strip()
+    source = STUDENTS if others is None else others
+    rows = []
+    for row in source or []:
+        if not isinstance(row, dict):
+            continue
+        sn = str(row.get("sn") or "").strip()
+        if not sn or sn == current:
+            continue
+        rows.append(row)
+    return rows
+
+
+def _matches_other_name(text, siblings):
+    for row in siblings:
+        if _names_equivalent(str(row.get("name") or ""), text):
+            return True
+    return False
+
+
+def _other_sns(siblings):
+    return {str(row.get("sn") or "").strip() for row in siblings if str(row.get("sn") or "").strip()}
+
+
+def _safe_log_token(value, fallback):
+    text = str(value or "")
+    if _SAFE_LOG_TOKEN.fullmatch(text):
+        return text
+    return fallback
+
+
+def _element_tag(el):
+    return _safe_log_token(str(el.name or "").lower(), "element")
+
+
+def _element_selector(el):
+    pieces = [_element_tag(el)]
+    el_id = str(el.get("id") or "")
+    if _BACKPACK_ID_RE.search(el_id):
+        pieces.append("#txtBackpackStudentID")
+    elif _is_portal_sn(el):
+        pieces.append("#ctl00_SN")
+    elif _EXACT_NAME_RE.match(el_id):
+        pieces.append("#StudentName")
+    elif _EXACT_ID_RE.match(el_id):
+        pieces.append("#student-id")
+    seen = set(pieces)
+    for token in _class_list(el):
+        marker = _NAME_CLASS_MARKERS.get(token.casefold()) or _ID_CLASS_MARKERS.get(token.casefold())
+        if not marker:
+            continue
+        piece = "." + marker
+        if piece not in seen:
+            pieces.append(piece)
+            seen.add(piece)
+    return _safe_log_token("".join(pieces), _element_tag(el))
+
+
+def _name_location(el):
+    if _in_student_menu(el):
+        return "menu"
+    if _is_active_name_element(el):
+        return "active"
+    return "other"
+
+
+def _log_identity(page, el, location, length, flags):
+    parts = [
+        "identity",
+        f"page={int(page)}",
+        f"element={_element_tag(el)}",
+        f"selector={_element_selector(el)}",
+        f"location={_safe_log_token(location, 'other')}",
+        f"len={int(length)}",
+    ]
+    for key, value in flags:
+        parts.append(f"{_safe_log_token(key, 'flag')}={'true' if value else 'false'}")
+    print(" ".join(parts))
+
+
+def _field_token(el):
+    value = _collapse_ws(el.get("value") or "")
+    if value:
+        return value
+    return _collapse_ws(el.get_text(" ", strip=True))
+
+
+def _name_verdict(texts, student, siblings):
+    expected = str((student or {}).get("name") or "").strip()
+    if not texts:
+        return "absent"
+    if not expected:
+        return "mismatch"
+    for text in texts:
+        if not _names_equivalent(expected, text) or _matches_other_name(text, siblings):
+            return "mismatch"
+    return "match"
+
+
+def _id_verdict(tokens, student, siblings):
+    present = [token for token in tokens if token]
+    if not present:
+        return "absent"
     sn = str((student or {}).get("sn") or "").strip()
-    name = str((student or {}).get("name") or "").strip()
-    saw_id = False
-    saw_name = False
-    for el in soup.find_all(True):
-        if _is_id_field(el):
-            token = str(el.get("value") or "").strip() or el.get_text(" ", strip=True)
-            if not token:
-                continue
-            if not sn or token != sn:
-                return "mismatch"
-            saw_id = True
+    others = _other_sns(siblings)
+    saw_self = False
+    for token in present:
+        if token in others:
+            return "mismatch"
+        if sn and token == sn:
+            saw_self = True
+    if saw_self:
+        return "match"
+    return "absent"
+
+
+def _heading_verdict(soup, student, siblings, page):
+    expected = _collapse_ws((student or {}).get("name") or "")
+    if not expected:
+        return "absent"
+    for el in soup.find_all(["h1", "h2"]):
+        if _is_name_field(el) or _in_student_menu(el):
             continue
-        if not _is_name_field(el) or _in_student_menu(el):
-            continue
-        text = el.get_text(" ", strip=True)
+        text = _collapse_ws(el.get_text(" ", strip=True))
         if not text:
             continue
-        if not name or text != name:
-            return "mismatch"
-        saw_name = True
-    if saw_id or saw_name:
-        return "match"
-    for el in soup.find_all(["h1", "h2"]):
-        text = el.get_text(" ", strip=True)
-        if name and text == name:
+        other = _matches_other_name(text, siblings)
+        self_exact = text == expected
+        if not self_exact and not other:
+            continue
+        _log_identity(
+            page,
+            el,
+            "heading",
+            len(text),
+            (
+                ("exact", self_exact),
+                ("normalized", _names_equivalent(expected, text)),
+                ("other_kid", other),
+                ("token_subset", _tokens_cover(expected, text)),
+            ),
+        )
+        if self_exact and not other:
             return "match"
+        return "mismatch"
     return "absent"
+
+
+def _page_verdict(name_verdict, id_verdict, saw_menu, heading):
+    if name_verdict == "mismatch" or id_verdict == "mismatch":
+        return "mismatch"
+    if name_verdict == "unreadable":
+        return "match" if id_verdict == "match" else "mismatch"
+    if name_verdict == "match" or id_verdict == "match":
+        return "match"
+    if saw_menu:
+        return "mismatch"
+    return heading
+
+
+def header_identity(html, student, siblings=None, page=0):
+    soup = BeautifulSoup(html or "", "html.parser")
+    if siblings is None:
+        siblings = _sibling_rows(student, None)
+    expected = _collapse_ws((student or {}).get("name") or "")
+    sn = str((student or {}).get("sn") or "").strip()
+    others = _other_sns(siblings)
+    active_texts = []
+    other_texts = []
+    id_tokens = []
+    saw_menu = False
+    saw_active_element = False
+    for el in soup.find_all(True):
+        if _is_id_field(el) or _is_portal_sn(el):
+            token = _field_token(el)
+            _log_identity(
+                page,
+                el,
+                "id",
+                len(token),
+                (
+                    ("numeric", bool(re.fullmatch(r"\d+", token)) if token else False),
+                    ("equals_expected", bool(sn) and token == sn),
+                    ("equals_other", token in others if token else False),
+                ),
+            )
+            if token:
+                id_tokens.append(token)
+            continue
+        if not _is_name_field(el):
+            continue
+        text = _name_text(el)
+        _log_identity(
+            page,
+            el,
+            _name_location(el),
+            len(text),
+            (
+                ("exact", bool(expected) and text == expected),
+                ("normalized", _names_equivalent(expected, text)),
+                ("other_kid", _matches_other_name(text, siblings)),
+                ("token_subset", _tokens_cover(expected, text)),
+            ),
+        )
+        if _in_student_menu(el):
+            saw_menu = True
+            continue
+        if _is_active_name_element(el):
+            saw_active_element = True
+            if text:
+                active_texts.append(text)
+            continue
+        if text:
+            other_texts.append(text)
+    if active_texts:
+        name_verdict = _name_verdict(active_texts, student, siblings)
+    elif saw_active_element:
+        name_verdict = "unreadable"
+    elif other_texts:
+        name_verdict = _name_verdict(other_texts, student, siblings)
+    else:
+        name_verdict = "absent"
+    id_verdict = _id_verdict(id_tokens, student, siblings)
+    heading = "absent"
+    if name_verdict == "absent" and id_verdict == "absent" and not saw_menu:
+        heading = _heading_verdict(soup, student, siblings, page)
+    return _page_verdict(name_verdict, id_verdict, saw_menu, heading)
 
 
 def _course_set(classes):
@@ -810,16 +1144,16 @@ def _course_set(classes):
     return names
 
 
-def slot_identity_ok(pages, student, classes, prior):
-    saw_match = False
-    for html in pages or []:
-        verdict = header_identity(html, student)
-        if verdict == "mismatch":
-            print("::warning::student identity header did not match this slot")
-            return False
-        if verdict == "match":
-            saw_match = True
-    if saw_match:
+def slot_identity_ok(pages, student, classes, prior, others=None):
+    siblings = _sibling_rows(student, others)
+    verdicts = [
+        header_identity(html, student, siblings, page=index)
+        for index, html in enumerate(pages or [])
+    ]
+    if "mismatch" in verdicts:
+        print("::warning::student identity header did not match this slot")
+        return False
+    if "match" in verdicts:
         return True
     expected = _course_set((prior or {}).get("classes"))
     if expected and expected == _course_set(classes):

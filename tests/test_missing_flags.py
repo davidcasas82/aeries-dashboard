@@ -296,23 +296,35 @@ class SlotIdentityTests(unittest.TestCase):
             self.assertTrue(scraper.slot_identity_ok(["<html></html>"], student, classes, prior))
         self.assertEqual(out.getvalue(), "")
 
-    def test_a_different_header_number_fails_even_when_the_class_set_matches(self):
+    def test_an_unrelated_header_number_does_not_reject_a_matching_class_set(self):
         pages = ['<header><span class="student-id">s9</span></header>']
         student = {"sn": "s1", "name": "Student 1"}
         classes = [{"course_name": "Lab"}]
         prior = {"classes": [{"course_name": "Lab"}]}
+        others = [{"sn": "s2", "name": "Student 2"}]
         with redirect_stdout(io.StringIO()) as out:
-            self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
         text = out.getvalue()
         self.assertNotIn("s1", text)
+        self.assertNotIn("s2", text)
         self.assertNotIn("s9", text)
         self.assertNotIn("Student 1", text)
+        self.assertNotIn("Student 2", text)
+        self.assertIn("equals_expected=false", text)
+        self.assertIn("equals_other=false", text)
+        self.assertNotIn("student identity header did not match this slot", text)
 
     def test_no_header_and_a_different_class_set_fails(self):
         student = {"sn": "s1", "name": "Student 1"}
         classes = [{"course_name": "Physics"}]
         prior = {"classes": [{"course_name": "Lab"}]}
-        self.assertFalse(scraper.slot_identity_ok(["<p>portal</p>"], student, classes, prior))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(scraper.slot_identity_ok(["<p>portal</p>"], student, classes, prior))
+        self.assertIn("student identity class set did not match this slot", out.getvalue())
+        self.assertNotIn("Student 1", out.getvalue())
+        self.assertNotIn("s1", out.getvalue())
 
     def _portal_header(self, active, backpack=""):
         hidden = ""
@@ -380,7 +392,16 @@ class SlotIdentityTests(unittest.TestCase):
         student = {"sn": "s1", "name": "Kid A"}
         classes = [{"course_name": "Class 2"}]
         prior = {"classes": [{"course_name": "Class 1"}]}
-        self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+        others = [{"sn": "s2", "name": "Kid B"}]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self.assertNotIn("Kid A", text)
+        self.assertNotIn("Kid B", text)
+        self.assertNotIn("s1", text)
+        self.assertNotIn("s2", text)
 
     def test_grade_line_is_not_a_student_id(self):
         pages = ['<div class="student-id-grade">Grade 9</div>']
@@ -397,12 +418,306 @@ class SlotIdentityTests(unittest.TestCase):
         student = {"sn": "s1", "name": "Kid A"}
         classes = [{"course_name": "Class 1"}]
         prior = {"classes": [{"course_name": "Class 1"}]}
+        others = [{"sn": "s2", "name": "Kid B"}]
         with redirect_stdout(io.StringIO()) as out:
-            self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
         text = out.getvalue()
         self.assertNotIn("Kid A", text)
+        self.assertNotIn("Kid B", text)
         self.assertNotIn("s1", text)
         self.assertNotIn("s2", text)
+        self.assertIn("equals_other=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+
+    def _aeries_header(self, active, sn="", pid="1002"):
+        hidden_sn = ""
+        if sn:
+            hidden_sn = f'<input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{sn}" />'
+        return f"""
+        <div id="AeriesFullPageStudentName">
+          <div id="StudentNameDropDown" class="dropdown-toggle">
+            <div class="LeftSide">
+              <div class="StudentName">{active}</div>
+              <div class="SchoolName">Sample School</div>
+            </div>
+            <div id="StudentNameDropDownMenu">
+              <a class="StudentNameDropDownOption">
+                <div class="StudentName">Kid Alpha</div>
+              </a>
+              <a class="StudentNameDropDownOption">
+                <div class="StudentName">Kid Beta</div>
+              </a>
+            </div>
+          </div>
+        </div>
+        <input type="hidden" id="ctl00_SC" name="ctl00_SC" value="0" />
+        <input type="hidden" id="ctl00_PID" name="ctl00_PID" value="{pid}" />
+        {hidden_sn}
+        """
+
+    def _kid(self, sn, name):
+        return {"sn": sn, "name": name}
+
+    def _assert_shape_is_private(self, text):
+        for secret in (
+            "Kid Alpha",
+            "Kid Beta",
+            "Kid Quin",
+            "Alpha, Kid",
+            "Alpha,  Kid",
+            "Beta, Kid",
+            "Other Label",
+            "1001",
+            "1002",
+            "5555",
+            "Sample School",
+            "Class 1",
+            "Class 2",
+            "ctl00_SC",
+            "ctl00_PID",
+        ):
+            self.assertNotIn(secret, text)
+
+    def test_last_first_label_in_the_active_spot_passes(self):
+        pages = [self._aeries_header("Alpha,  Kid")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        active = [line for line in text.splitlines() if "location=active" in line]
+        self.assertTrue(active)
+        self.assertTrue(any(
+            "selector=div.StudentName" in line
+            and "len=10" in line
+            and "exact=false" in line
+            and "normalized=true" in line
+            and "other_kid=false" in line
+            and "token_subset=true" in line
+            for line in active
+        ))
+        self.assertIn("location=menu", text)
+        self.assertNotIn("student identity header did not match this slot", text)
+        self.assertNotIn("ctl00_SN", text)
+
+    def test_a_single_token_label_does_not_confirm_the_slot(self):
+        pages = [self._aeries_header("Alpha")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("normalized=false", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_first_middle_last_label_passes(self):
+        pages = [self._aeries_header("Kid Quin Alpha")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        active = [line for line in text.splitlines() if "location=active" in line]
+        self.assertTrue(any(
+            "len=14" in line and "normalized=true" in line and "other_kid=false" in line
+            for line in active
+        ))
+
+    def test_middle_name_in_last_first_order_passes(self):
+        pages = [self._aeries_header("Alpha, Kid Quin")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("location=active", text)
+        self.assertIn("normalized=true", text)
+        self.assertIn("other_kid=false", text)
+
+    def test_school_line_nested_in_the_name_is_not_part_of_the_label(self):
+        pages = ["""
+        <div id="AeriesFullPageStudentName">
+          <div id="StudentNameDropDown">
+            <div class="LeftSide">
+              <div class="StudentName">Kid Alpha<div class="SchoolName">Sample School</div></div>
+            </div>
+          </div>
+        </div>
+        <input type="hidden" id="ctl00_PID" value="1002" />
+        """]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        active = [line for line in text.splitlines() if "location=active" in line]
+        self.assertTrue(any("len=9" in line and "exact=true" in line for line in active))
+
+    def test_school_line_in_a_sibling_does_not_reject_the_active_label(self):
+        pages = [self._aeries_header("Kid Alpha")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        active = [line for line in text.splitlines() if "location=active" in line]
+        self.assertTrue(any("len=9" in line and "exact=true" in line for line in active))
+
+    def test_other_kids_active_label_fails_when_the_class_set_matches(self):
+        pages = [self._aeries_header("Beta, Kid")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_other_kids_number_fails_when_the_label_matches(self):
+        pages = [self._aeries_header("Kid Alpha", sn="1002", pid="5555")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("selector=input#ctl00_SN", text)
+        self.assertIn("numeric=true", text)
+        self.assertIn("equals_expected=false", text)
+        self.assertIn("equals_other=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+
+    def test_menu_only_names_fail_when_the_class_set_matches(self):
+        pages = ["""
+        <div id="StudentNameDropDownMenu">
+          <a class="StudentNameDropDownOption"><div class="StudentName">Kid Alpha</div></a>
+          <a class="StudentNameDropDownOption"><div class="StudentName">Kid Beta</div></a>
+        </div>
+        """]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("location=menu", text)
+        self.assertNotIn("location=active", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_no_identity_falls_through_to_the_class_set(self):
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(
+                    ["<html><body><p>portal</p></body></html>"],
+                    student,
+                    classes,
+                    prior,
+                    others,
+                )
+            )
+        self.assertEqual(out.getvalue(), "")
+
+    def test_a_stray_name_element_does_not_reject_the_active_label(self):
+        pages = [self._aeries_header("Alpha, Kid") + '<div class="StudentName">Other Label</div>']
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Other Label", text)
+        self.assertIn("location=active", text)
+        self.assertIn("location=other", text)
+        self.assertNotIn("student identity header did not match this slot", text)
+
+    def test_this_kids_number_confirms_without_a_label(self):
+        pages = ['<input type="hidden" id="ctl00_SN" value="1001" />']
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("selector=input#ctl00_SN", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("equals_other=false", text)
+
+    def test_a_label_that_matches_both_kids_fails(self):
+        pages = [self._aeries_header("Kid Alpha")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Alpha, Kid")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self.assertNotIn("Kid Alpha", text)
+        self.assertNotIn("1001", text)
+        self.assertNotIn("1002", text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
 
 
 if __name__ == "__main__":
