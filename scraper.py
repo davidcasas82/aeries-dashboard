@@ -733,37 +733,70 @@ class _SwitchResult:
         self.html = html
 
 
-_HEADER_ID_RE = re.compile(r"student[-_ ]?id", re.I)
-_HEADER_NAME_RE = re.compile(r"student[-_ ]?name", re.I)
+_EXACT_ID_RE = re.compile(r"^student[-_ ]?id$", re.I)
+_EXACT_NAME_RE = re.compile(r"^student[-_ ]?name$", re.I)
+_BACKPACK_ID_RE = re.compile(r"txtBackpackStudentID$", re.I)
 
 
-def _header_bits(el):
-    classes = el.get("class") or []
-    return " ".join([el.get("id") or "", " ".join(classes)])
+def _class_list(el):
+    return [str(token) for token in (el.get("class") or [])]
+
+
+def _is_id_field(el):
+    el_id = str(el.get("id") or "")
+    if _BACKPACK_ID_RE.search(el_id) or _EXACT_ID_RE.match(el_id):
+        return True
+    return any(_EXACT_ID_RE.match(token) for token in _class_list(el))
+
+
+def _is_name_field(el):
+    el_id = str(el.get("id") or "")
+    if _EXACT_NAME_RE.match(el_id):
+        return True
+    return any(_EXACT_NAME_RE.match(token) for token in _class_list(el))
+
+
+def _in_student_menu(el):
+    node = el
+    while node is not None and hasattr(node, "get"):
+        el_id = str(node.get("id") or "")
+        if el_id.casefold() == "studentnamedropdownmenu":
+            return True
+        if any(token.casefold() == "studentnamedropdownoption" for token in _class_list(node)):
+            return True
+        node = getattr(node, "parent", None)
+    return False
 
 
 def header_identity(html, student):
     soup = BeautifulSoup(html or "", "html.parser")
     sn = str((student or {}).get("sn") or "").strip()
     name = str((student or {}).get("name") or "").strip()
+    saw_id = False
+    saw_name = False
     for el in soup.find_all(True):
-        bits = _header_bits(el)
-        text = el.get_text(" ", strip=True)
-        value = str(el.get("value") or "").strip()
-        if _HEADER_ID_RE.search(bits):
-            token = value or text
+        if _is_id_field(el):
+            token = str(el.get("value") or "").strip() or el.get_text(" ", strip=True)
             if not token:
                 continue
-            if sn and token == sn:
-                return "match"
-            return "mismatch"
-        named = _HEADER_NAME_RE.search(bits) or el.name in ("h1", "h2")
-        if not named or not text:
+            if not sn or token != sn:
+                return "mismatch"
+            saw_id = True
             continue
+        if not _is_name_field(el) or _in_student_menu(el):
+            continue
+        text = el.get_text(" ", strip=True)
+        if not text:
+            continue
+        if not name or text != name:
+            return "mismatch"
+        saw_name = True
+    if saw_id or saw_name:
+        return "match"
+    for el in soup.find_all(["h1", "h2"]):
+        text = el.get_text(" ", strip=True)
         if name and text == name:
             return "match"
-        if _HEADER_NAME_RE.search(bits):
-            return "mismatch"
     return "absent"
 
 
@@ -782,13 +815,17 @@ def slot_identity_ok(pages, student, classes, prior):
     for html in pages or []:
         verdict = header_identity(html, student)
         if verdict == "mismatch":
+            print("::warning::student identity header did not match this slot")
             return False
         if verdict == "match":
             saw_match = True
     if saw_match:
         return True
     expected = _course_set((prior or {}).get("classes"))
-    return bool(expected) and expected == _course_set(classes)
+    if expected and expected == _course_set(classes):
+        return True
+    print("::warning::student identity class set did not match this slot")
+    return False
 
 
 def fetch_class_summary(session):

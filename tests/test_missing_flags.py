@@ -314,6 +314,96 @@ class SlotIdentityTests(unittest.TestCase):
         prior = {"classes": [{"course_name": "Lab"}]}
         self.assertFalse(scraper.slot_identity_ok(["<p>portal</p>"], student, classes, prior))
 
+    def _portal_header(self, active, backpack=""):
+        hidden = ""
+        if backpack:
+            hidden = (
+                '<input id="ctl00_MainContent_txtBackpackStudentID" '
+                f'type="hidden" value="{backpack}" />'
+            )
+        return f"""
+        <div class="dropdown-toggle" id="StudentNameDropDown">
+          <div class="LeftSide">
+            <span class="StudentName">{active}</span>
+            <span class="SchoolName">Sample School</span>
+          </div>
+          <div id="StudentNameDropDownMenu">
+            <a class="StudentNameDropDownOption">
+              <span class="StudentName">Kid A</span>
+            </a>
+            <a class="StudentNameDropDownOption">
+              <span class="StudentName">Kid B</span>
+            </a>
+          </div>
+        </div>
+        <div id="AeriesFullPageStudentName">
+          <span class="StudentName">{active}</span>
+          <span class="SchoolName">Sample School</span>
+        </div>
+        <div class="student-id-grade">Grade 9</div>
+        {hidden}
+        """
+
+    def test_active_label_confirms_when_the_header_container_includes_the_school(self):
+        pages = [self._portal_header("Kid A")]
+        student = {"sn": "s1", "name": "Kid A"}
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(scraper.slot_identity_ok(pages, student, classes, prior))
+        text = out.getvalue()
+        self.assertNotIn("Kid A", text)
+        self.assertNotIn("Kid B", text)
+        self.assertNotIn("s1", text)
+        self.assertNotIn("Sample School", text)
+        self.assertNotIn("Grade 9", text)
+
+    def test_other_kids_label_fails_even_when_the_class_set_matches(self):
+        pages = [self._portal_header("Kid B")]
+        student = {"sn": "s1", "name": "Kid A"}
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+        text = out.getvalue()
+        self.assertNotIn("Kid A", text)
+        self.assertNotIn("Kid B", text)
+        self.assertNotIn("s1", text)
+
+    def test_menu_list_does_not_confirm_the_other_kid(self):
+        pages = ["""
+        <div id="StudentNameDropDownMenu">
+          <a class="StudentNameDropDownOption"><span class="StudentName">Kid A</span></a>
+          <a class="StudentNameDropDownOption"><span class="StudentName">Kid B</span></a>
+        </div>
+        """]
+        student = {"sn": "s1", "name": "Kid A"}
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+
+    def test_grade_line_is_not_a_student_id(self):
+        pages = ['<div class="student-id-grade">Grade 9</div>']
+        student = {"sn": "s1", "name": "Kid A"}
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(scraper.slot_identity_ok(pages, student, classes, prior))
+        self.assertNotIn("Grade 9", out.getvalue())
+        self.assertNotIn("s1", out.getvalue())
+
+    def test_backpack_id_for_the_other_kid_fails_even_when_the_label_matches(self):
+        pages = [self._portal_header("Kid A", backpack="s2")]
+        student = {"sn": "s1", "name": "Kid A"}
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(scraper.slot_identity_ok(pages, student, classes, prior))
+        text = out.getvalue()
+        self.assertNotIn("Kid A", text)
+        self.assertNotIn("s1", text)
+        self.assertNotIn("s2", text)
+
 
 if __name__ == "__main__":
     unittest.main()
