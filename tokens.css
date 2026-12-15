@@ -55,3 +55,13 @@
     --cc-col-gap:.6rem;
   }
 }
+
+/* Phone density, option B. Coarse pointer and a phone width only — car and fine pointer keep the tokens above. */
+@media (pointer: coarse) and (max-width: 600px){
+  :root{
+    --fs-sec:1.125rem;
+    --btn-height:2.75rem;
+    --radius-card:18px;
+    --radius-tile:12px;
+  }
+}

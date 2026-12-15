@@ -1467,3 +1467,26 @@ svg.ico{
   .app{grid-template-columns:12.5rem minmax(0,1fr)}
   .content{grid-template-columns:minmax(0,1fr) 21.5rem;padding:.5rem 1.25rem 2rem;gap:1rem}
 }
+
+/* Phone density, option B. The token half (--fs-sec, --btn-height, radii) lives in tokens.css.
+   These rules sit last so they win over the max-width 360px phone tweaks. */
+@media (pointer: coarse) and (max-width: 600px){
+  html{font-size:16px}
+  body, body.opt2{--fs-body:15px;--fs-meta:15px}
+  body{font-size:15px}
+  .topbar{padding-top:calc(.35rem + env(safe-area-inset-top, 0px));padding-bottom:.35rem;gap:.25rem .6rem}
+  .kid-switch button{min-height:2.75rem}
+  .icon-btn{width:2.75rem;height:2.75rem}
+  .content{gap:.45rem;--tabbar-h:3.5rem;padding-top:.25rem}
+  .page-head h1{font-size:1.45rem}
+  .attn{padding:.4rem .8rem .5rem}
+  .chip{min-height:2.75rem;padding:.2rem .3rem}
+  .chip b{font-size:1.15rem}
+  .attn-item{min-height:2.75rem;gap:.55rem;padding:.2rem .25rem}
+  .date-tile{width:2.9rem;min-height:2.8rem}
+  .dt-day{font-size:1.25rem}
+  .tab{min-height:3rem;gap:.12rem}
+  .tab svg{width:1.45rem;height:1.45rem}
+  .tabs{padding-top:.15rem;padding-bottom:calc(.15rem + env(safe-area-inset-bottom, 0px))}
+  .glance-history{min-height:2.75rem}
+}
