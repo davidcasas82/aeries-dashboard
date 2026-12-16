@@ -664,9 +664,28 @@ def redact_probe_text(text, student):
     return out
 
 
+def _present_secret(name):
+    return str(os.getenv(name) or "").strip()
+
+
+def _missing_kid_secrets():
+    """Slot labels for an empty kid name or student-number secret. Never the value."""
+    missing = []
+    for index in (1, 2):
+        label = f"student {index}"
+        if not _present_secret(f"STUDENT_{index}_NAME"):
+            missing.append(f"name secret for {label}")
+        if not _present_secret(f"STUDENT_{index}_SN"):
+            missing.append(f"student number secret for {label}")
+    return missing
+
+
 def require_scrape_config():
     if not EMAIL or not PASSWORD:
         raise ScrapeError("AERIES_EMAIL and AERIES_PASSWORD must be set in .env")
+    missing = _missing_kid_secrets()
+    if missing:
+        raise ScrapeError("missing " + " and ".join(missing))
     if not STUDENTS:
         raise ScrapeError("No students configured in .env (need STUDENT_1_SN at minimum)")
 
@@ -906,6 +925,20 @@ def _names_equivalent(expected, actual):
     return False
 
 
+def _normalized_exact_name(expected, actual):
+    """Same name after case, spacing, and punctuation, including Last/First for two tokens.
+
+    An extra middle token is not an exact match.
+    """
+    left = _name_tokens(expected)
+    right = _name_tokens(actual)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    return len(left) == 2 and len(right) == 2 and left == list(reversed(right))
+
+
 def _tokens_cover(expected, actual):
     need = _name_tokens(expected)
     have = _name_tokens(actual)
@@ -1057,7 +1090,15 @@ def _name_is_configured(student):
 
 
 def _label_relation(text, student, siblings):
-    """other, both, or None. both means the label contains each kid's full name."""
+    """other, both, or None. both means the label contains each kid's full name.
+
+    An exact or normalized-exact match to the other kid is other, even when this
+    kid's name is contained in that label.
+    """
+    for row in siblings:
+        other = str(row.get("name") or "")
+        if other and _normalized_exact_name(other, text):
+            return "other"
     self_name = str((student or {}).get("name") or "")
     self_hit = _tokens_cover(self_name, text) or _names_equivalent(self_name, text)
     other_hit = False

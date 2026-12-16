@@ -497,6 +497,8 @@ for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await mountSyntheticRoutes(page);
 
+    // Dec 22 is outside the 7-day window, so Timeline Review stays "Due Tue, Dec 22".
+    await page.clock.install({ time: new Date('2026-12-14T17:00:00Z') });
     await page.goto('/');
     await page.locator('#pinInput').fill(FIXTURE_PIN);
     await page.locator('#unlockBtn').click();

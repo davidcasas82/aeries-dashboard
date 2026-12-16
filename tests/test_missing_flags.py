@@ -1024,10 +1024,55 @@ class SlotIdentityTests(unittest.TestCase):
         self.assertIn("student identity header did not match this slot", text)
         self.assertNotIn("student identity class set did not match this slot", text)
 
-    def test_a_matching_number_settles_an_overlapping_label(self):
+    def test_exact_longer_name_with_the_shorter_kids_number_is_rejected(self):
         pages = [self._aeries_header("Ann Lee Kim", sn="1001")]
         student = self._kid("1001", "Ann Lee")
         others = [self._kid("1002", "Ann Lee Kim")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        other_priors = [{"classes": [{"course_name": "Class 2"}]}]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(
+                    pages, student, classes, prior, others, other_priors
+                )
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Ann Lee", text)
+        self.assertNotIn("Kim", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_normalized_exact_other_name_with_this_kids_number_is_rejected(self):
+        pages = [self._aeries_header("Alpha, Kid", sn="1001")]
+        student = self._kid("1001", "Kid")
+        others = [self._kid("1002", "Kid Alpha")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        other_priors = [{"classes": [{"course_name": "Class 2"}]}]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(
+                    pages, student, classes, prior, others, other_priors
+                )
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Kid Alpha", text)
+        self.assertNotIn("Alpha, Kid", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("normalized=false", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_the_longer_kids_own_name_and_number_still_pass(self):
+        pages = [self._aeries_header("Kid Quin Alpha", sn="1002")]
+        student = self._kid("1002", "Kid Quin Alpha")
+        others = [self._kid("1001", "Kid Alpha")]
         classes = [{"course_name": "Class 2"}]
         prior = {"classes": [{"course_name": "Class 1"}]}
         with redirect_stdout(io.StringIO()) as out:
@@ -1036,10 +1081,10 @@ class SlotIdentityTests(unittest.TestCase):
             )
         text = out.getvalue()
         self._assert_shape_is_private(text)
-        self.assertNotIn("Ann Lee", text)
-        self.assertNotIn("Kim", text)
+        self.assertNotIn("Kid Quin", text)
+        self.assertNotIn("Kid Alpha", text)
         self.assertIn("equals_expected=true", text)
-        self.assertIn("other_kid=true", text)
+        self.assertIn("exact=true", text)
         self.assertNotIn("student identity header did not match this slot", text)
 
     def test_a_default_name_does_not_let_the_number_override_a_readable_label(self):
