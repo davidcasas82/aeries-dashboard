@@ -312,8 +312,10 @@ class SlotIdentityTests(unittest.TestCase):
         self.assertNotIn("s9", text)
         self.assertNotIn("Student 1", text)
         self.assertNotIn("Student 2", text)
-        self.assertIn("equals_expected=false", text)
-        self.assertIn("equals_other=false", text)
+        self.assertIn("selector=span.student-id", text)
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("equals_expected", text)
+        self.assertNotIn("equals_other", text)
         self.assertNotIn("student identity header did not match this slot", text)
 
     def test_no_header_and_a_different_class_set_fails(self):
@@ -701,6 +703,201 @@ class SlotIdentityTests(unittest.TestCase):
         self.assertIn("selector=input#ctl00_SN", text)
         self.assertIn("equals_expected=true", text)
         self.assertIn("equals_other=false", text)
+
+    def _today_shape(self, active, sn, span="80808080"):
+        return f"""
+        <div id="AeriesFullPageStudentName">
+          <div id="StudentNameDropDown" class="dropdown-toggle">
+            <div class="LeftSide">
+              <div class="StudentName">{active}</div>
+              <div class="SchoolName">Sample School</div>
+            </div>
+            <div id="StudentNameDropDownMenu">
+              <a class="StudentNameDropDownOption">
+                <label class="StudentName">Kid Alpha</label>
+              </a>
+              <a class="StudentNameDropDownOption">
+                <label class="StudentName">Kid Beta</label>
+              </a>
+            </div>
+          </div>
+        </div>
+        <input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{sn}" />
+        <span class="student-id">{span}</span>
+        """
+
+    def test_extra_tokens_pass_when_the_student_number_matches(self):
+        pages = [self._today_shape("Kid Alpha, Jr", "1001")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Jr", text)
+        self.assertNotIn("80808080", text)
+        active = [line for line in text.splitlines() if "location=active" in line]
+        self.assertTrue(any(
+            "selector=div.StudentName" in line
+            and "normalized=false" in line
+            and "other_kid=false" in line
+            and "token_subset=true" in line
+            for line in active
+        ))
+        self.assertIn("selector=input#ctl00_SN", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("equals_other=false", text)
+        self.assertIn("selector=span.student-id", text)
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("equals_expected=false", text)
+        shape = [line for line in text.splitlines() if line.startswith("header-shape")]
+        self.assertEqual(shape, [
+            "header-shape page=0 selector=div.StudentName "
+            "tokens=3 token_lens=3,5,2 "
+            "classes=letter:3,space:1,letter:5,punct:1,space:1,letter:2 "
+            "punct=9:comma"
+        ])
+        self.assertNotIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_extra_tokens_fail_when_the_number_is_the_other_kid(self):
+        pages = [self._today_shape("Kid Alpha, Jr", "1002")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Jr", text)
+        self.assertIn("equals_expected=false", text)
+        self.assertIn("equals_other=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_matching_number_fails_when_the_label_is_the_other_kid(self):
+        pages = [self._today_shape("Kid Beta, Jr", "1001")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("Jr", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_extra_tokens_without_a_number_do_not_fall_through_to_the_class_set(self):
+        pages = [self._today_shape("Kid Alpha, Jr", "")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("normalized=false", text)
+        self.assertIn("token_subset=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_an_unreadable_label_falls_through_to_the_class_set(self):
+        pages = ["""
+        <div id="AeriesFullPageStudentName">
+          <div id="StudentNameDropDown">
+            <div class="LeftSide"><div class="StudentName"></div></div>
+          </div>
+        </div>
+        <span class="student-id">80808080</span>
+        """]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertNotIn("80808080", text)
+        self.assertIn("location=ignored", text)
+        self.assertIn(
+            "header-shape page=0 selector=div.StudentName "
+            "tokens=0 token_lens=0 classes=empty punct=none",
+            text,
+        )
+        self.assertNotIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
+
+    def test_span_student_id_does_not_confirm_or_reject(self):
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        mismatch = [{"course_name": "Class 2"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(
+                    ['<span class="student-id">1001</span>'],
+                    student,
+                    mismatch,
+                    prior,
+                    others,
+                )
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("equals_expected", text)
+        self.assertIn("student identity class set did not match this slot", text)
+        self.assertNotIn("student identity header did not match this slot", text)
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertTrue(
+                scraper.slot_identity_ok(
+                    ['<span class="student-id">1002</span>'],
+                    student,
+                    prior["classes"],
+                    prior,
+                    others,
+                )
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("student identity header did not match this slot", text)
+
+    def test_a_student_number_that_is_neither_kid_fails(self):
+        pages = [self._aeries_header("Kid Alpha", sn="5555")]
+        student = self._kid("1001", "Kid Alpha")
+        others = [self._kid("1002", "Kid Beta")]
+        classes = [{"course_name": "Class 1"}]
+        prior = {"classes": [{"course_name": "Class 1"}]}
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(
+                scraper.slot_identity_ok(pages, student, classes, prior, others)
+            )
+        text = out.getvalue()
+        self._assert_shape_is_private(text)
+        self.assertIn("equals_expected=false", text)
+        self.assertIn("equals_other=false", text)
+        self.assertIn("student identity header did not match this slot", text)
+        self.assertNotIn("student identity class set did not match this slot", text)
 
     def test_a_label_that_matches_both_kids_fails(self):
         pages = [self._aeries_header("Kid Alpha")]

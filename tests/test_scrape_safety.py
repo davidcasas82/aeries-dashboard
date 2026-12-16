@@ -481,7 +481,10 @@ class RemotePriorTests(unittest.TestCase):
                     scraper.scrape_all()
         text = out.getvalue()
         self._assert_log_is_clean(text)
-        self.assertIn("every student scrape failed", str(caught.exception))
+        self.assertIn("withheld older kid and younger kid", str(caught.exception))
+        self.assertIn("student identity could not be confirmed", str(caught.exception))
+        self.assertIn("::error::withheld older kid:", text)
+        self.assertIn("::error::withheld younger kid:", text)
         self.assertIn("student identity could not be confirmed", text)
         latest = self._grades_post()
         by_sn = {student["sn"]: student for student in latest["students"]}
@@ -496,7 +499,7 @@ class RemotePriorTests(unittest.TestCase):
         portal = _Portal(
             summary=self._physics_summary("Physics", "80"),
             switch_body=lambda requested: (
-                f'<header><span class="student-id">{requested}</span></header>'
+                f'<input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{requested}" />'
             ),
         )
         text = self._run_portal(portal)
@@ -545,17 +548,95 @@ class RemotePriorTests(unittest.TestCase):
             summary=self._physics_summary("Physics", "80"),
             gradebook_html=EARLY_GRADEBOOK_HTML.replace(
                 "<html><body>",
-                '<html><body><header><span class="student-id">s1</span></header>',
+                '<html><body><input type="hidden" id="ctl00_SN" name="ctl00_SN" value="s1" />',
             ),
             switch_body=lambda requested: "<html><body><p>portal</p></body></html>",
         )
-        text = self._run_portal(portal)
+        with mock.patch.object(scraper, "login", return_value=portal.session), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
+             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
+            with redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        text = out.getvalue()
         self._assert_log_is_clean(text)
+        self.assertIn("withheld younger kid", str(caught.exception))
+        self.assertNotIn("older kid", str(caught.exception))
+        self.assertIn("::error::withheld younger kid:", text)
         latest = self._grades_post()
         by_sn = {student["sn"]: student for student in latest["students"]}
         self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Physics")
         self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
         self.assertIn("student identity could not be confirmed", text)
+
+    def test_extra_token_label_publishes_when_the_student_number_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+
+        def switch_body(requested):
+            label = "Student 1, Jr" if requested == "s1" else "Student 2, Jr"
+            return f"""
+            <div id="AeriesFullPageStudentName">
+              <div id="StudentNameDropDown">
+                <div class="LeftSide"><div class="StudentName">{label}</div></div>
+              </div>
+            </div>
+            <input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{requested}" />
+            <span class="student-id">80808080</span>
+            """
+
+        portal = _Portal(
+            summary=self._physics_summary("Physics", "91"),
+            switch_body=switch_body,
+        )
+        text = self._run_portal(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("Jr", text)
+        self.assertNotIn("80808080", text)
+        self.assertIn("header-shape", text)
+        self.assertIn("punct=9:comma", text)
+        self.assertIn("token_lens=7,1,2", text)
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("student identity could not be confirmed", text)
+        latest = self._grades_post()
+        self.assertEqual(
+            [student["classes"][0]["course_name"] for student in latest["students"]],
+            ["Physics", "Physics"],
+        )
+        self.assertEqual(
+            [student["classes"][0]["percent"] for student in latest["students"]],
+            ["91", "91"],
+        )
+
+    def test_span_student_id_does_not_publish_a_different_class_set(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        portal = _Portal(
+            summary=self._physics_summary("Physics", "80"),
+            switch_body=lambda requested: (
+                f'<span class="student-id">{requested}</span>'
+            ),
+        )
+        with mock.patch.object(scraper, "login", return_value=portal.session), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
+             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
+            with redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        text = out.getvalue()
+        self._assert_log_is_clean(text)
+        self.assertIn("withheld older kid and younger kid", str(caught.exception))
+        self.assertIn("location=ignored", text)
+        self.assertNotIn("equals_expected", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
 
 
 class SwitchStudentTests(unittest.TestCase):

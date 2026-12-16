@@ -608,6 +608,15 @@ def student_log_label(index, student=None):
     return f"student {index}"
 
 
+def slot_public_label(index):
+    """Slot name safe for a failed run. Never a name or a student number."""
+    if index == 1:
+        return "older kid"
+    if index == 2:
+        return "younger kid"
+    return f"student {index}"
+
+
 def assignment_count(student_data):
     return sum(
         len(group.get("assignments") or [])
@@ -774,6 +783,12 @@ def _is_portal_sn(el):
     return False
 
 
+def _is_student_number(el):
+    if _is_portal_sn(el):
+        return True
+    return bool(_BACKPACK_ID_RE.search(str(el.get("id") or "")))
+
+
 def _is_name_field(el):
     el_id = str(el.get("id") or "")
     if _EXACT_NAME_RE.match(el_id):
@@ -918,13 +933,6 @@ def _sibling_rows(student, others):
     return rows
 
 
-def _matches_other_name(text, siblings):
-    for row in siblings:
-        if _names_equivalent(str(row.get("name") or ""), text):
-            return True
-    return False
-
-
 def _other_sns(siblings):
     return {str(row.get("sn") or "").strip() for row in siblings if str(row.get("sn") or "").strip()}
 
@@ -992,33 +1000,98 @@ def _field_token(el):
     return _collapse_ws(el.get_text(" ", strip=True))
 
 
-def _name_verdict(texts, student, siblings):
-    expected = str((student or {}).get("name") or "").strip()
+_PUNCT_CLASS = {
+    ",": "comma",
+    ".": "period",
+    "'": "apostrophe",
+    "-": "hyphen",
+    "/": "slash",
+    "(": "open-paren",
+    ")": "close-paren",
+}
+
+
+def _char_class(ch):
+    if ch.isalpha():
+        return "letter"
+    if ch.isdigit():
+        return "digit"
+    if ch.isspace():
+        return "space"
+    return "punct"
+
+
+def _header_shape(text):
+    """Names-free shape of an active label: classes, token counts, punct positions."""
+    collapsed = _collapse_ws(text)
+    tokens = _name_tokens(collapsed)
+    runs = []
+    punct = []
+    for index, ch in enumerate(collapsed):
+        kind = _char_class(ch)
+        if kind == "punct":
+            punct.append(f"{index}:{_PUNCT_CLASS.get(ch, 'other')}")
+        if runs and runs[-1][0] == kind:
+            runs[-1][1] += 1
+        else:
+            runs.append([kind, 1])
+    classes = ",".join(f"{kind}:{count}" for kind, count in runs) or "empty"
+    lengths = ",".join(str(len(token)) for token in tokens) or "0"
+    marks = ",".join(punct) or "none"
+    return f"tokens={len(tokens)} token_lens={lengths} classes={classes} punct={marks}"
+
+
+def _log_header_shape(page, el, text):
+    print(
+        "header-shape "
+        f"page={int(page)} selector={_element_selector(el)} {_header_shape(text)}"
+    )
+
+
+def _positively_other(text, student, siblings):
+    """True when the label is the other kid, including a label with extra tokens."""
+    self_name = str((student or {}).get("name") or "")
+    self_cover = _tokens_cover(self_name, text)
+    for row in siblings:
+        other = str(row.get("name") or "")
+        if not other:
+            continue
+        if _names_equivalent(other, text):
+            return True
+        if _tokens_cover(other, text) and not self_cover:
+            return True
+    return False
+
+
+def _name_state(texts, saw_element, student, siblings):
     if not texts:
-        return "absent"
-    if not expected:
-        return "mismatch"
-    for text in texts:
-        if not _names_equivalent(expected, text) or _matches_other_name(text, siblings):
-            return "mismatch"
-    return "match"
+        return "unreadable" if saw_element else "absent"
+    if any(_positively_other(text, student, siblings) for text in texts):
+        return "other"
+    expected = str((student or {}).get("name") or "").strip()
+    if expected and all(_names_equivalent(expected, text) for text in texts):
+        return "match"
+    return "mismatch"
 
 
-def _id_verdict(tokens, student, siblings):
+def _sn_verdict(tokens, student, siblings):
     present = [token for token in tokens if token]
     if not present:
         return "absent"
     sn = str((student or {}).get("sn") or "").strip()
     others = _other_sns(siblings)
     saw_self = False
+    saw_foreign = False
     for token in present:
         if token in others:
-            return "mismatch"
+            return "other"
         if sn and token == sn:
             saw_self = True
-    if saw_self:
+        else:
+            saw_foreign = True
+    if saw_self and not saw_foreign:
         return "match"
-    return "absent"
+    return "foreign"
 
 
 def _heading_verdict(soup, student, siblings, page):
@@ -1031,7 +1104,7 @@ def _heading_verdict(soup, student, siblings, page):
         text = _collapse_ws(el.get_text(" ", strip=True))
         if not text:
             continue
-        other = _matches_other_name(text, siblings)
+        other = _positively_other(text, student, siblings)
         self_exact = text == expected
         if not self_exact and not other:
             continue
@@ -1053,13 +1126,19 @@ def _heading_verdict(soup, student, siblings, page):
     return "absent"
 
 
-def _page_verdict(name_verdict, id_verdict, saw_menu, heading):
-    if name_verdict == "mismatch" or id_verdict == "mismatch":
+def _page_verdict(sn_verdict, name_verdict, saw_menu, heading):
+    if sn_verdict == "other" or name_verdict == "other":
+        return "mismatch"
+    if sn_verdict == "match":
+        return "match"
+    if sn_verdict == "foreign":
+        return "mismatch"
+    if name_verdict == "match":
+        return "match"
+    if name_verdict == "mismatch":
         return "mismatch"
     if name_verdict == "unreadable":
-        return "match" if id_verdict == "match" else "mismatch"
-    if name_verdict == "match" or id_verdict == "match":
-        return "match"
+        return "absent"
     if saw_menu:
         return "mismatch"
     return heading
@@ -1074,11 +1153,11 @@ def header_identity(html, student, siblings=None, page=0):
     others = _other_sns(siblings)
     active_texts = []
     other_texts = []
-    id_tokens = []
+    sn_tokens = []
     saw_menu = False
     saw_active_element = False
     for el in soup.find_all(True):
-        if _is_id_field(el) or _is_portal_sn(el):
+        if _is_student_number(el):
             token = _field_token(el)
             _log_identity(
                 page,
@@ -1092,7 +1171,17 @@ def header_identity(html, student, siblings=None, page=0):
                 ),
             )
             if token:
-                id_tokens.append(token)
+                sn_tokens.append(token)
+            continue
+        if _is_id_field(el):
+            token = _field_token(el)
+            _log_identity(
+                page,
+                el,
+                "ignored",
+                len(token),
+                (("numeric", bool(re.fullmatch(r"\d+", token)) if token else False),),
+            )
             continue
         if not _is_name_field(el):
             continue
@@ -1105,7 +1194,7 @@ def header_identity(html, student, siblings=None, page=0):
             (
                 ("exact", bool(expected) and text == expected),
                 ("normalized", _names_equivalent(expected, text)),
-                ("other_kid", _matches_other_name(text, siblings)),
+                ("other_kid", _positively_other(text, student, siblings)),
                 ("token_subset", _tokens_cover(expected, text)),
             ),
         )
@@ -1114,24 +1203,23 @@ def header_identity(html, student, siblings=None, page=0):
             continue
         if _is_active_name_element(el):
             saw_active_element = True
+            _log_header_shape(page, el, text)
             if text:
                 active_texts.append(text)
             continue
         if text:
             other_texts.append(text)
-    if active_texts:
-        name_verdict = _name_verdict(active_texts, student, siblings)
-    elif saw_active_element:
-        name_verdict = "unreadable"
+    if active_texts or saw_active_element:
+        name_verdict = _name_state(active_texts, saw_active_element, student, siblings)
     elif other_texts:
-        name_verdict = _name_verdict(other_texts, student, siblings)
+        name_verdict = _name_state(other_texts, False, student, siblings)
     else:
         name_verdict = "absent"
-    id_verdict = _id_verdict(id_tokens, student, siblings)
+    sn_verdict = _sn_verdict(sn_tokens, student, siblings)
     heading = "absent"
-    if name_verdict == "absent" and id_verdict == "absent" and not saw_menu:
+    if name_verdict == "absent" and sn_verdict == "absent" and not saw_menu:
         heading = _heading_verdict(soup, student, siblings, page)
-    return _page_verdict(name_verdict, id_verdict, saw_menu, heading)
+    return _page_verdict(sn_verdict, name_verdict, saw_menu, heading)
 
 
 def _course_set(classes):
@@ -6153,6 +6241,7 @@ def scrape_all():
 
     failed = 0
     failed_sns = set()
+    withheld = []
     fresh_scores = []
     for i, student in enumerate(STUDENTS, start=1):
         label = student_log_label(i)
@@ -6182,9 +6271,11 @@ def scrape_all():
                 pages = [getattr(switched, "html", "") or ""]
                 pages.extend(header_pages)
                 if not slot_identity_ok(pages, student, classes, prior):
+                    public = slot_public_label(i)
+                    withheld.append(public)
                     print(
-                        "::warning::student identity could not be confirmed; "
-                        "this slot was not published"
+                        f"::error::withheld {public}: student identity could not be "
+                        "confirmed; this slot was not published"
                     )
                     raise ScrapeError("student identity could not be confirmed")
             attach_gradebook_insights(classes, class_assignments)
@@ -6315,6 +6406,12 @@ def scrape_all():
         print("History was not written; no complete copy was available")
     print(f"Last updated: {data['last_updated']}")
     print(f"Summer break: {data['summer_break']}")
+    if withheld:
+        raise ScrapeError(
+            "withheld "
+            + " and ".join(withheld)
+            + ": student identity could not be confirmed; this slot was not published"
+        )
     if STUDENTS and failed == len(STUDENTS):
         raise ScrapeError("every student scrape failed or failed the portal sanity check")
 
