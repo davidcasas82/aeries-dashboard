@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -779,6 +780,47 @@ class RemotePriorTests(unittest.TestCase):
         self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
         self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
 
+    def test_exact_longer_name_with_the_shorter_kids_number_keeps_that_slot(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        configured = [
+            {"sn": "s1", "name": "Kid Alpha", "school_code": "0"},
+            {"sn": "s2", "name": "Kid Quin Alpha", "school_code": "0"},
+        ]
+
+        def switch_body(requested):
+            return f"""
+            <div id="AeriesFullPageStudentName">
+              <div id="StudentNameDropDown">
+                <div class="LeftSide"><div class="StudentName">Kid Quin Alpha</div></div>
+              </div>
+            </div>
+            <input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{requested}" />
+            """
+
+        portal = _Portal(
+            switch_body=switch_body,
+            summary_for=lambda sn: self._physics_summary("Physics", "70"),
+        )
+        with mock.patch.object(scraper, "STUDENTS", configured):
+            text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("Kid Alpha", text)
+        self.assertNotIn("Quin", text)
+        self.assertIn("withheld older kid", str(error))
+        self.assertNotIn("younger kid", str(error))
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Physics")
+        self.assertEqual(by_sn["s2"]["classes"][0]["percent"], "70")
+
     def test_a_default_name_keeps_prior_when_the_label_is_readable(self):
         self.latest_body = {"latest": _prior([
             _student("s1", "Student 1", "Lab"),
@@ -1035,6 +1077,110 @@ class GradebookPostbackTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             pages = list(scraper.iter_gradebook_class_pages(session, summary_listed_classes=False))
         self.assertEqual(pages, [])
+
+
+class KidSecretTests(unittest.TestCase):
+    COMPLETE = {
+        "STUDENT_1_SN": "1001",
+        "STUDENT_1_NAME": "Kid Alpha",
+        "STUDENT_2_SN": "1002",
+        "STUDENT_2_NAME": "Kid Beta",
+    }
+    STUDENTS = [
+        {"sn": "1001", "name": "Kid Alpha", "school_code": "0"},
+        {"sn": "1002", "name": "Kid Beta", "school_code": "0"},
+    ]
+
+    def _require(self, overrides=None, drop=()):
+        env = dict(self.COMPLETE)
+        if overrides:
+            env.update(overrides)
+        with mock.patch.dict(os.environ, env, clear=False):
+            for key in drop:
+                os.environ.pop(key, None)
+            with mock.patch.object(scraper, "EMAIL", "parent@example.com"), \
+                 mock.patch.object(scraper, "PASSWORD", "pw-example"), \
+                 mock.patch.object(scraper, "STUDENTS", self.STUDENTS):
+                scraper.require_scrape_config()
+
+    def _assert_missing(self, message, overrides=None, drop=()):
+        with self.assertRaises(scraper.ScrapeError) as caught:
+            self._require(overrides, drop)
+        text = str(caught.exception)
+        self.assertEqual(text, message)
+        for secret in (
+            "1001",
+            "1002",
+            "Kid Alpha",
+            "Kid Beta",
+            "parent@example.com",
+            "pw-example",
+        ):
+            self.assertNotIn(secret, text)
+        return text
+
+    def test_missing_student_1_name_fails_loudly(self):
+        self._assert_missing(
+            "missing name secret for student 1",
+            drop=("STUDENT_1_NAME",),
+        )
+
+    def test_blank_student_1_name_fails_loudly(self):
+        self._assert_missing(
+            "missing name secret for student 1",
+            overrides={"STUDENT_1_NAME": "   "},
+        )
+
+    def test_missing_student_1_number_fails_loudly(self):
+        self._assert_missing(
+            "missing student number secret for student 1",
+            drop=("STUDENT_1_SN",),
+        )
+
+    def test_missing_student_2_name_fails_loudly(self):
+        self._assert_missing(
+            "missing name secret for student 2",
+            overrides={"STUDENT_2_NAME": ""},
+        )
+
+    def test_missing_student_2_number_fails_loudly(self):
+        self._assert_missing(
+            "missing student number secret for student 2",
+            drop=("STUDENT_2_SN",),
+        )
+
+    def test_blank_student_2_number_fails_loudly(self):
+        self._assert_missing(
+            "missing student number secret for student 2",
+            overrides={"STUDENT_2_SN": " "},
+        )
+
+    def test_every_missing_kid_secret_is_named(self):
+        self._assert_missing(
+            "missing name secret for student 1 and student number secret for student 2",
+            overrides={"STUDENT_1_NAME": "", "STUDENT_2_SN": ""},
+        )
+
+    def test_both_kids_configured_passes(self):
+        self._require()
+
+    def test_missing_other_kid_number_stops_before_the_other_kid_checks(self):
+        env = dict(self.COMPLETE)
+        env.pop("STUDENT_2_SN")
+        with mock.patch.dict(os.environ, env, clear=False):
+            os.environ.pop("STUDENT_2_SN", None)
+            with mock.patch.object(scraper, "EMAIL", "parent@example.com"), \
+                 mock.patch.object(scraper, "PASSWORD", "pw-example"), \
+                 mock.patch.object(scraper, "login") as login, \
+                 mock.patch.object(scraper, "slot_identity_ok") as identity:
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        login.assert_not_called()
+        identity.assert_not_called()
+        text = str(caught.exception)
+        self.assertEqual(text, "missing student number secret for student 2")
+        for secret in ("1001", "1002", "Kid Alpha", "Kid Beta", "parent@example.com", "pw-example"):
+            self.assertNotIn(secret, text)
 
 
 if __name__ == "__main__":
