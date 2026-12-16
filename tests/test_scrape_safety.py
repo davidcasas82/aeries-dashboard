@@ -574,9 +574,13 @@ class RemotePriorTests(unittest.TestCase):
             _student("s1", "Student 1", "Lab"),
             _student("s2", "Student 2", "Art"),
         ])}
+        configured = [
+            {"sn": "s1", "name": "Kid Alpha", "school_code": "0"},
+            {"sn": "s2", "name": "Kid Beta", "school_code": "0"},
+        ]
 
         def switch_body(requested):
-            label = "Student 1, Jr" if requested == "s1" else "Student 2, Jr"
+            label = "Kid Alpha, Jr" if requested == "s1" else "Kid Beta, Jr"
             return f"""
             <div id="AeriesFullPageStudentName">
               <div id="StudentNameDropDown">
@@ -591,13 +595,16 @@ class RemotePriorTests(unittest.TestCase):
             summary=self._physics_summary("Physics", "91"),
             switch_body=switch_body,
         )
-        text = self._run_portal(portal)
+        with mock.patch.object(scraper, "STUDENTS", configured):
+            text = self._run_portal(portal)
         self._assert_log_is_clean(text)
+        self.assertNotIn("Kid Alpha", text)
+        self.assertNotIn("Kid Beta", text)
         self.assertNotIn("Jr", text)
         self.assertNotIn("80808080", text)
         self.assertIn("header-shape", text)
         self.assertIn("punct=9:comma", text)
-        self.assertIn("token_lens=7,1,2", text)
+        self.assertIn("token_lens=3,5,2", text)
         self.assertIn("location=ignored", text)
         self.assertNotIn("student identity could not be confirmed", text)
         latest = self._grades_post()
@@ -631,7 +638,198 @@ class RemotePriorTests(unittest.TestCase):
         self._assert_log_is_clean(text)
         self.assertIn("withheld older kid and younger kid", str(caught.exception))
         self.assertIn("location=ignored", text)
-        self.assertNotIn("equals_expected", text)
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("equals_other=false", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def _scrape_fails(self, portal):
+        with mock.patch.object(scraper, "login", return_value=portal.session), \
+             mock.patch.object(scraper.classroom, "fetch_classroom_exports", return_value={}), \
+             mock.patch.object(scraper, "pacific_now", return_value=SCHOOL_DAY):
+            with redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(scraper.ScrapeError) as caught:
+                    scraper.scrape_all()
+        return out.getvalue(), caught.exception
+
+    def _own_courses(self, sn):
+        return "Lab" if sn == "s1" else "Art"
+
+    def test_other_kids_span_keeps_prior_when_the_class_set_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+
+        def switch_body(requested):
+            other = "s2" if requested == "s1" else "s1"
+            return f'<span class="student-id">{other}</span>'
+
+        portal = _Portal(
+            switch_body=switch_body,
+            summary_for=lambda sn: self._physics_summary(self._own_courses(sn), "70"),
+        )
+        text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("equals_other=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def test_other_kids_label_keeps_prior_when_the_class_set_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        configured = [
+            {"sn": "s1", "name": "Kid Alpha", "school_code": "0"},
+            {"sn": "s2", "name": "Kid Beta", "school_code": "0"},
+        ]
+
+        def switch_body(requested):
+            label = "Kid Beta" if requested == "s1" else "Kid Alpha"
+            return f"""
+            <div id="AeriesFullPageStudentName">
+              <div class="StudentName">{label}</div>
+            </div>
+            """
+
+        portal = _Portal(
+            switch_body=switch_body,
+            summary_for=lambda sn: self._physics_summary(self._own_courses(sn), "70"),
+        )
+        with mock.patch.object(scraper, "STUDENTS", configured):
+            text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("Kid Alpha", text)
+        self.assertNotIn("Kid Beta", text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def test_a_shared_class_set_keeps_prior_on_an_unreadable_page(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Lab"),
+        ])}
+        portal = _Portal(
+            switch_body=lambda requested: (
+                '<div id="AeriesFullPageStudentName"><div class="StudentName"></div></div>'
+            ),
+            summary=self._physics_summary("Lab", "70"),
+        )
+        text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("student identity class set did not match this slot", text)
+        self.assertNotIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Lab")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def test_an_overlapping_label_keeps_prior_when_the_class_set_matches(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        configured = [
+            {"sn": "s1", "name": "Ann Lee", "school_code": "0"},
+            {"sn": "s2", "name": "Ann Lee Kim", "school_code": "0"},
+        ]
+
+        def switch_body(requested):
+            return """
+            <div id="AeriesFullPageStudentName">
+              <div class="StudentName">Ann Lee Kim</div>
+            </div>
+            """
+
+        portal = _Portal(
+            switch_body=switch_body,
+            summary_for=lambda sn: self._physics_summary(self._own_courses(sn), "70"),
+        )
+        with mock.patch.object(scraper, "STUDENTS", configured):
+            text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("Ann Lee", text)
+        self.assertNotIn("Kim", text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("other_kid=true", text)
+        self.assertIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def test_a_default_name_keeps_prior_when_the_label_is_readable(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+
+        def switch_body(requested):
+            other = "Student 2" if requested == "s1" else "Student 1"
+            return f"""
+            <div id="AeriesFullPageStudentName">
+              <div id="StudentNameDropDown">
+                <div class="LeftSide"><div class="StudentName">Example Person</div></div>
+                <div id="StudentNameDropDownMenu">
+                  <label class="StudentName">{other}</label>
+                </div>
+              </div>
+            </div>
+            <input type="hidden" id="ctl00_SN" name="ctl00_SN" value="{requested}" />
+            """
+
+        portal = _Portal(
+            switch_body=switch_body,
+            summary_for=lambda sn: self._physics_summary(self._own_courses(sn), "70"),
+        )
+        text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("Example Person", text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("equals_expected=true", text)
+        self.assertIn("normalized=false", text)
+        self.assertIn("student identity header did not match this slot", text)
+        latest = self._grades_post()
+        by_sn = {student["sn"]: student for student in latest["students"]}
+        self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")
+        self.assertEqual(by_sn["s2"]["classes"][0]["course_name"], "Art")
+        self.assertNotEqual(by_sn["s1"]["classes"][0].get("percent"), "70")
+        self.assertEqual(latest["last_updated"], "2026-12-01T00:00:00+00:00")
+
+    def test_an_identity_check_error_withholds_the_slot(self):
+        self.latest_body = {"latest": _prior([
+            _student("s1", "Student 1", "Lab"),
+            _student("s2", "Student 2", "Art"),
+        ])}
+        portal = _Portal(switch_body=lambda requested: "<html><body><p>portal</p></body></html>")
+        with mock.patch.object(scraper, "slot_identity_ok", side_effect=RuntimeError("boom")):
+            text, error = self._scrape_fails(portal)
+        self._assert_log_is_clean(text)
+        self.assertNotIn("boom", text)
+        self.assertIn("withheld older kid and younger kid", str(error))
+        self.assertIn("::error::withheld older kid:", text)
+        self.assertIn("::error::withheld younger kid:", text)
         latest = self._grades_post()
         by_sn = {student["sn"]: student for student in latest["students"]}
         self.assertEqual(by_sn["s1"]["classes"][0]["course_name"], "Lab")

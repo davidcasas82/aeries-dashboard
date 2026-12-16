@@ -1048,26 +1048,39 @@ def _log_header_shape(page, el, text):
     )
 
 
-def _positively_other(text, student, siblings):
-    """True when the label is the other kid, including a label with extra tokens."""
+_PLACEHOLDER_NAME = re.compile(r"^Student \d+$")
+
+
+def _name_is_configured(student):
+    name = str((student or {}).get("name") or "").strip()
+    return bool(name) and _PLACEHOLDER_NAME.fullmatch(name) is None
+
+
+def _label_relation(text, student, siblings):
+    """other, both, or None. both means the label contains each kid's full name."""
     self_name = str((student or {}).get("name") or "")
-    self_cover = _tokens_cover(self_name, text)
+    self_hit = _tokens_cover(self_name, text) or _names_equivalent(self_name, text)
+    other_hit = False
     for row in siblings:
         other = str(row.get("name") or "")
-        if not other:
-            continue
-        if _names_equivalent(other, text):
-            return True
-        if _tokens_cover(other, text) and not self_cover:
-            return True
-    return False
+        if other and (_names_equivalent(other, text) or _tokens_cover(other, text)):
+            other_hit = True
+            break
+    if other_hit and self_hit:
+        return "both"
+    if other_hit:
+        return "other"
+    return None
 
 
 def _name_state(texts, saw_element, student, siblings):
     if not texts:
         return "unreadable" if saw_element else "absent"
-    if any(_positively_other(text, student, siblings) for text in texts):
+    relations = [_label_relation(text, student, siblings) for text in texts]
+    if "other" in relations:
         return "other"
+    if "both" in relations:
+        return "both"
     expected = str((student or {}).get("name") or "").strip()
     if expected and all(_names_equivalent(expected, text) for text in texts):
         return "match"
@@ -1104,7 +1117,7 @@ def _heading_verdict(soup, student, siblings, page):
         text = _collapse_ws(el.get_text(" ", strip=True))
         if not text:
             continue
-        other = _positively_other(text, student, siblings)
+        other = _label_relation(text, student, siblings) in ("other", "both")
         self_exact = text == expected
         if not self_exact and not other:
             continue
@@ -1126,10 +1139,14 @@ def _heading_verdict(soup, student, siblings, page):
     return "absent"
 
 
-def _page_verdict(sn_verdict, name_verdict, saw_menu, heading):
+def _page_verdict(sn_verdict, name_verdict, saw_menu, heading, name_configured=True):
     if sn_verdict == "other" or name_verdict == "other":
         return "mismatch"
+    if name_verdict == "both" and not (name_configured and sn_verdict == "match"):
+        return "mismatch"
     if sn_verdict == "match":
+        if not name_configured and name_verdict == "mismatch":
+            return "mismatch"
         return "match"
     if sn_verdict == "foreign":
         return "mismatch"
@@ -1156,6 +1173,7 @@ def header_identity(html, student, siblings=None, page=0):
     sn_tokens = []
     saw_menu = False
     saw_active_element = False
+    saw_other_span = False
     for el in soup.find_all(True):
         if _is_student_number(el):
             token = _field_token(el)
@@ -1175,12 +1193,19 @@ def header_identity(html, student, siblings=None, page=0):
             continue
         if _is_id_field(el):
             token = _field_token(el)
+            equals_other = bool(token) and token in others
+            if equals_other:
+                saw_other_span = True
             _log_identity(
                 page,
                 el,
                 "ignored",
                 len(token),
-                (("numeric", bool(re.fullmatch(r"\d+", token)) if token else False),),
+                (
+                    ("numeric", bool(re.fullmatch(r"\d+", token)) if token else False),
+                    ("equals_expected", bool(sn) and token == sn),
+                    ("equals_other", equals_other),
+                ),
             )
             continue
         if not _is_name_field(el):
@@ -1194,7 +1219,7 @@ def header_identity(html, student, siblings=None, page=0):
             (
                 ("exact", bool(expected) and text == expected),
                 ("normalized", _names_equivalent(expected, text)),
-                ("other_kid", _positively_other(text, student, siblings)),
+                ("other_kid", _label_relation(text, student, siblings) in ("other", "both")),
                 ("token_subset", _tokens_cover(expected, text)),
             ),
         )
@@ -1216,10 +1241,18 @@ def header_identity(html, student, siblings=None, page=0):
     else:
         name_verdict = "absent"
     sn_verdict = _sn_verdict(sn_tokens, student, siblings)
+    if saw_other_span:
+        sn_verdict = "other"
     heading = "absent"
     if name_verdict == "absent" and sn_verdict == "absent" and not saw_menu:
         heading = _heading_verdict(soup, student, siblings, page)
-    return _page_verdict(sn_verdict, name_verdict, saw_menu, heading)
+    return _page_verdict(
+        sn_verdict,
+        name_verdict,
+        saw_menu,
+        heading,
+        name_configured=_name_is_configured(student),
+    )
 
 
 def _course_set(classes):
@@ -1232,7 +1265,24 @@ def _course_set(classes):
     return names
 
 
-def slot_identity_ok(pages, student, classes, prior, others=None):
+def _class_set_confirms(classes, prior, siblings, other_priors):
+    current = _course_set(classes)
+    expected = _course_set((prior or {}).get("classes"))
+    if not current or not expected or current != expected:
+        return False
+    if not siblings:
+        return True
+    priors = list(other_priors or [])
+    if len(priors) != len(siblings):
+        return False
+    for row in priors:
+        other_set = _course_set((row or {}).get("classes"))
+        if not other_set or other_set == current:
+            return False
+    return True
+
+
+def slot_identity_ok(pages, student, classes, prior, others=None, other_priors=None):
     siblings = _sibling_rows(student, others)
     verdicts = [
         header_identity(html, student, siblings, page=index)
@@ -1243,8 +1293,7 @@ def slot_identity_ok(pages, student, classes, prior, others=None):
         return False
     if "match" in verdicts:
         return True
-    expected = _course_set((prior or {}).get("classes"))
-    if expected and expected == _course_set(classes):
+    if _class_set_confirms(classes, prior, siblings, other_priors):
         return True
     print("::warning::student identity class set did not match this slot")
     return False
@@ -6270,8 +6319,22 @@ def scrape_all():
             if not getattr(switched, "confirmed", True):
                 pages = [getattr(switched, "html", "") or ""]
                 pages.extend(header_pages)
-                if not slot_identity_ok(pages, student, classes, prior):
-                    public = slot_public_label(i)
+                public = slot_public_label(i)
+                other_priors = [
+                    previous_by_sn.get(str(sib.get("sn"))) or {}
+                    for sib in _sibling_rows(student, None)
+                ]
+                try:
+                    identified = slot_identity_ok(
+                        pages,
+                        student,
+                        classes,
+                        prior,
+                        other_priors=other_priors,
+                    )
+                except Exception:
+                    identified = False
+                if not identified:
                     withheld.append(public)
                     print(
                         f"::error::withheld {public}: student identity could not be "
