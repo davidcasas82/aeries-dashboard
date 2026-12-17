@@ -2755,6 +2755,24 @@
             });
         }
 
+        // Upcoming tab only. Home keeps sortItemsByDue, soonest first.
+        function sortUpcomingList(list) {
+            return [...list].sort((a, b) => {
+                const da = glanceParseDay(a.due_date || a.due_iso);
+                const db = glanceParseDay(b.due_date || b.due_iso);
+                const ta = da ? da.getTime() : null;
+                const tb = db ? db.getTime() : null;
+                if (ta == null || tb == null) {
+                    if (ta == null && tb == null) {
+                        return String(a.title || '').localeCompare(String(b.title || ''));
+                    }
+                    return ta == null ? 1 : -1;
+                }
+                if (ta !== tb) return tb - ta;
+                return String(a.title || '').localeCompare(String(b.title || ''));
+            });
+        }
+
         function isDueInSevenDays(item) {
             const d = daysFromToday(glanceParseDay(item && (item.due_date || item.due_iso)));
             return d != null && d >= 0 && d <= 7;
@@ -3385,10 +3403,10 @@
             indexWorkItems(studentWorkItems(student));
             const { missing, dueSoon, waiting, all: allActive } = upcomingWorkBuckets(student);
 
-            const filtered = upcomingFilter === 'missing' ? missing
+            const filtered = sortUpcomingList(upcomingFilter === 'missing' ? missing
                 : upcomingFilter === 'waiting' ? waiting
                 : upcomingFilter === 'due' ? dueSoon
-                : allActive;
+                : allActive);
 
             const rowsHtml = filtered.map(it => {
                 const tile = formatTileDate(it.due_date || it.due_iso);

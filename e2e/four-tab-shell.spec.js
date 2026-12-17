@@ -565,6 +565,8 @@ for (const vp of VIEWPORTS) {
     }
 
     const homeDue7Count = Number(await page.locator('.chip.c-due b').textContent());
+    const homeAttnTitles = await page.locator('.attn .attn-item .ai-title').allTextContents();
+    expect(homeAttnTitles.slice(0, 2)).toEqual(['Problem Set 4.2', 'Unit 4 Quiz']);
 
     if (process.env.CAPTURE_ARTIFACTS === '1') {
       fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
@@ -602,6 +604,42 @@ for (const vp of VIEWPORTS) {
     await expect(page.locator('.pill-btn[data-up-filter="all"]')).toHaveText(`All (${badgeCount})`);
     await expect(page.locator('.pill-btn[data-up-filter="due"]')).toHaveText(`Due in 7 days (${homeDue7Count})`);
     await expect(page.locator('#mainContent .attn-item')).toHaveCount(badgeCount);
+    const upcomingTitles = () => page.locator('#mainContent .attn-item .ai-title').allTextContents();
+    await expect(await upcomingTitles()).toEqual([
+      'Timeline Review',
+      'Chapter 9 Notes',
+      'Cell Quiz',
+      'Dialogue Recording',
+      'Essay Draft',
+      'Kinematics Lab',
+      'Document Study',
+      'Graphing Practice',
+      'Vocab Quiz 2',
+      'Lab 6 Write-up',
+      'Unit 4 Quiz',
+      'Essay',
+      'Problem Set 4.2',
+      'Lab 5 Report',
+      'Quiz 2',
+    ]);
+    await page.locator('.pill-btn[data-up-filter="due"]').click();
+    await expect(await upcomingTitles()).toEqual([
+      'Chapter 9 Notes',
+      'Cell Quiz',
+      'Dialogue Recording',
+      'Essay Draft',
+      'Kinematics Lab',
+      'Document Study',
+      'Graphing Practice',
+      'Vocab Quiz 2',
+      'Lab 6 Write-up',
+      'Unit 4 Quiz',
+    ]);
+    await page.locator('.pill-btn[data-up-filter="missing"]').click();
+    await expect(await upcomingTitles()).toEqual(['Problem Set 4.2']);
+    await page.locator('.pill-btn[data-up-filter="waiting"]').click();
+    await expect(await upcomingTitles()).toEqual(['Essay', 'Lab 5 Report', 'Quiz 2']);
+    await page.locator('.pill-btn[data-up-filter="all"]').click();
     await expect(
       page.locator('#mainContent .attn-item', { hasText: 'Timeline Review' }).locator('.ai-due-front'),
     ).toContainText('Due Tue, Dec 22');
