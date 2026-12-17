@@ -20,6 +20,36 @@ def _norm_course_name(name):
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+# Leading "4-" / "P4-" / "Period 4 -", and a trailing period or section.
+# A course number such as the 2 in "Algebra 2" stays put.
+_COURSE_PREFIX_RE = re.compile(
+    r"^(?:<<\s*)?(?:p(?:er(?:iod)?)?\.?\s*)?\d+\s*-\s*",
+    re.IGNORECASE,
+)
+_COURSE_SUFFIX_RE = re.compile(
+    r"\s*(?:[-–,]?\s*(?:period|per\.?|section|sec\.?)\s*\d+"
+    r"|\(\s*(?:period|section|sec\.?)?\s*\d+\s*\)"
+    r"|[-–]\s*p\d+)\s*$",
+    re.IGNORECASE,
+)
+
+
+def course_match_key(name):
+    """Same key for a class-summary course and a gradebook label.
+
+    Strips a period or section prefix or suffix, then drops everything that
+    is not a letter or digit. "4- Physics" and "Physics - Period 4" both
+    become the key for "Physics". "Algebra 2" stays distinct from "Algebra".
+    """
+    text = str(name or "").strip()
+    text = _COURSE_PREFIX_RE.sub("", text)
+    previous = None
+    while text != previous:
+        previous = text
+        text = _COURSE_SUFFIX_RE.sub("", text).strip()
+    return _norm_course_name(text)
+
+
 def _period_value(value):
     """An int period, or None for a missing, empty, whitespace-only or non-numeric one."""
     if value is None or isinstance(value, bool):

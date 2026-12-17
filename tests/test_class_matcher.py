@@ -276,5 +276,18 @@ class MatcherLivesInClassMatchTests(unittest.TestCase):
         self.assertEqual([a["title"] for a in got], ["Right period"])
 
 
+class CourseMatchKeyTests(unittest.TestCase):
+    def test_period_and_section_suffixes_share_one_key(self):
+        key = class_match.course_match_key
+        self.assertEqual(key("Lab Course"), key("4- Lab Course"))
+        self.assertEqual(key("Lab Course"), key("Lab Course - Period 4"))
+        self.assertEqual(key("Lab Course"), key("P4- Lab Course"))
+        self.assertEqual(key("Lab Course"), key("Lab Course (Section 2)"))
+        self.assertEqual(key("Lab Course"), key("Period 4 - Lab Course"))
+        self.assertNotEqual(key("Algebra 2"), key("Algebra"))
+        self.assertNotEqual(key("Lab Course"), key("AP Lab Course"))
+        self.assertEqual(key("Algebra 2"), key("Algebra 2 - Period 3"))
+
+
 if __name__ == "__main__":
     unittest.main()

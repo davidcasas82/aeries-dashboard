@@ -800,6 +800,34 @@
             return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         }
 
+        // Same key on a card course and a work-doc class name. A leading
+        // "4-" / "P4-" and a trailing period or section drop off. "Algebra 2"
+        // does not collapse into "Algebra".
+        function courseMatchKey(name) {
+            let text = String(name || '').trim();
+            text = text.replace(/^(?:<<\s*)?(?:p(?:er(?:iod)?)?\.?\s*)?\d+\s*-\s*/i, '');
+            const suffix = /\s*(?:[-–,]?\s*(?:period|per\.?|section|sec\.?)\s*\d+|\(\s*(?:period|section|sec\.?)?\s*\d+\s*\)|[-–]\s*p\d+)\s*$/i;
+            let prev;
+            do {
+                prev = text;
+                text = text.replace(suffix, '').trim();
+            } while (text !== prev);
+            return normalizeName(text);
+        }
+
+        function periodNumber(value) {
+            if (value == null || String(value).trim() === '') return null;
+            const n = Number(value);
+            return Number.isInteger(n) ? n : null;
+        }
+
+        function workItemMatchesCard(item, card) {
+            const ip = periodNumber(item && item.period);
+            const cp = periodNumber(card && card.period);
+            if (ip != null && cp != null) return ip === cp;
+            return courseMatchKey(item && item.class_name) === courseMatchKey(card && card.course);
+        }
+
         // Missing is only a gradebook-row flag (MI / MissingAssignment). The ClassSummary
         // widget count often includes unscored past-due work the teacher has not marked missing.
         function isAeriesFlaggedMissing(a) {
@@ -2539,8 +2567,8 @@
         function findStandingCardByCourse(idx, courseName) {
             const g = glanceStore[idx];
             if (!g || !Array.isArray(g.standing)) return null;
-            const norm = normalizeName(courseName);
-            return g.standing.find(c => normalizeName(c.course) === norm) || null;
+            const norm = courseMatchKey(courseName);
+            return g.standing.find(c => courseMatchKey(c.course) === norm) || null;
         }
 
         function wasNowFor(student, courseName) {
@@ -3231,9 +3259,9 @@
                     ? `<span class="cc-was ${esc(wasNow.direction || '')}">${esc(wasText)}</span>`
                     : '';
 
-                const classMissing = missingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
-                const classWaiting = waitingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
-                const classUpcoming = upcomingItems.filter(it => normalizeName(it.class_name) === normalizeName(card.course)).length;
+                const classMissing = missingItems.filter(it => workItemMatchesCard(it, card)).length;
+                const classWaiting = waitingItems.filter(it => workItemMatchesCard(it, card)).length;
+                const classUpcoming = upcomingItems.filter(it => workItemMatchesCard(it, card)).length;
 
                 let firstBit = 'All work in';
                 if (classMissing > 0) firstBit = `<b>${classMissing} missing</b>`;

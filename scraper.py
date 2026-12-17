@@ -1,5 +1,6 @@
 import argparse
 import copy
+from html import unescape
 import json
 import os
 import re
@@ -19,8 +20,10 @@ import score_match
 from score_match import assignment_score_identity, pair_score_entries
 from class_match import (  # noqa: F401
     _norm_course_name,
+    _period_value,
     assignments_for_class,
     class_log_position,
+    course_match_key,
     extract_period_from_label,
     match_class_groups,
 )
@@ -3922,7 +3925,7 @@ def publish_progress(latest_students, history, today=None):
     return doc
 
 
-def publish_work_doc(latest_students, today=None, scored_log=None, failed_sns=None):
+def publish_work_doc(latest_students, today=None, scored_log=None, failed_sns=None, missing_checks=None):
     """PUT the modular work doc to /v1/docs/aeries/work. Not part of latest."""
     if not family_data_configured():
         return None
@@ -3949,6 +3952,7 @@ def publish_work_doc(latest_students, today=None, scored_log=None, failed_sns=No
     saved = family_request("PUT", WORK_DOC_PATH, token, {"doc": doc, "version": version})
     trim_note = f", trimmed={trimmed}" if trimmed else ""
     print(f"family-data: work doc published, {size // 1000} KB{trim_note}, version {saved.get('version')}")
+    log_missing_readback(token, latest_students, missing_checks)
     return doc
 
 
@@ -4933,17 +4937,74 @@ def attach_ui_trend_fields(student_data, history_context, aeries_series_by_class
 
 
 _MISSING_LINK_RE = re.compile(r"(?:^|[?&])Missing=1(?:&|$)", re.I)
+# One filtered-list request per class, and no more than a full schedule.
+MAX_MISSING_LIST_FETCHES = 12
+
+
+def _missing_html_soup(html):
+    raw = str(html or "")
+    soup = BeautifulSoup(raw, "html.parser")
+    if soup.find("a") is None and "&lt;" in raw:
+        soup = BeautifulSoup(unescape(raw), "html.parser")
+    return soup
+
+
+def _marked_missing_link(el):
+    if _has_missing_assignment_class(el):
+        return True
+    if any(_has_missing_assignment_class(node) for node in el.find_all(True)):
+        return True
+    return any(_has_missing_assignment_class(node) for node in el.parents)
 
 
 def missing_list_href(html):
-    soup = BeautifulSoup(str(html or ""), "html.parser")
+    """Href of the Missing=1 list. A class token on the anchor, a child, or a parent counts.
+
+    A Missing=1 href with no class token still counts. The host check rejects anything
+    that is not this portal.
+    """
+    soup = _missing_html_soup(html)
+    fallback = ""
     for el in soup.find_all("a"):
+        href = (el.get("href") or "").strip()
+        if not href or not _MISSING_LINK_RE.search(href):
+            continue
+        if _marked_missing_link(el):
+            return href
+        if not fallback:
+            fallback = href
+    return fallback
+
+
+def _link_text_count(html):
+    """Highest digit in a MissingAssignment element's text, or 0 when the text has none."""
+    soup = _missing_html_soup(html)
+    best = 0
+    found = False
+    for el in soup.find_all(True):
         if not _has_missing_assignment_class(el):
             continue
-        href = (el.get("href") or "").strip()
-        if href and _MISSING_LINK_RE.search(href):
-            return href
-    return ""
+        match = re.search(r"\d+", el.get_text(" ", strip=True))
+        if match:
+            found = True
+            best = max(best, int(match.group(0)))
+    return best if found else 0
+
+
+def _stored_missing_count(class_meta):
+    try:
+        return int((class_meta or {}).get("missing_count") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _row_has_real_score(row):
+    if (row or {}).get("points_earned") is not None:
+        return True
+    raw = str((row or {}).get("score_raw") or "").strip()
+    if not raw:
+        return False
+    return re.fullmatch(r"(?:MI|Missing)", raw, re.IGNORECASE) is None
 
 
 def _assignment_number(row):
@@ -5037,58 +5098,183 @@ def _fetch_missing_rows(session, href):
     return parse_assignment_rows(BeautifulSoup(resp.text or "", "html.parser"))
 
 
-def apply_missing_flags(session, classes, groups):
-    for class_meta in classes or []:
-        try:
-            expected = int((class_meta or {}).get("missing_count") or 0)
-        except (TypeError, ValueError):
-            expected = 0
-        if expected <= 0:
-            continue
-        name = class_log_position(class_meta, classes)
-        matched_groups, _periods = match_class_groups(groups, class_meta, classes)
+def apply_missing_flags(session, classes, groups, student_index=None):
+    """Flag gradebook rows that are on the Missing=1 list.
+
+    A stored count of 0 does not skip a class that has a MissingAssignment link.
+    Every class on the schedule is checked. One numbers-only line per class,
+    then one total for the student. Returns the per-class checks the work-doc
+    read-back compares against. At most MAX_MISSING_LIST_FETCHES requests.
+    """
+    student_label = f"student {student_index}" if student_index else "student ?"
+    rows = list(classes or [])
+    fetches = 0
+    cap_warned = False
+    checks = []
+    total_flagged = 0
+    for class_meta in rows:
+        class_meta = class_meta or {}
+        stored = _stored_missing_count(class_meta)
+        html = class_meta.get("missing_assignments")
+        link_count = _link_text_count(html)
+        aeries_count = max(stored, link_count)
+        slot = class_log_position(class_meta, rows)
+        matched_groups, _periods = match_class_groups(groups, class_meta, rows)
         assignments = []
         for group in matched_groups:
             assignments.extend(group.get("assignments") or [])
-        href = missing_list_href((class_meta or {}).get("missing_assignments"))
+        href = missing_list_href(html)
         listed = None
         if href:
-            try:
-                listed = _fetch_missing_rows(session, href)
-            except (requests.RequestException, ScrapeError):
-                listed = None
-        if not listed or len(listed) > expected:
-            _warn_missing_count(name, _unscored_missing_flags(assignments), expected)
-            continue
-        matched, number_disagreed = _flag_listed_missing(assignments, listed)
-        if number_disagreed:
-            print(
-                f"::warning::missing assignments for {name}: "
-                "a list number did not match the assignment name"
-            )
-        for row in matched:
-            annotate_assignment_status(row)
-        flagged = _unscored_missing_flags(assignments)
-        if flagged != expected:
-            _warn_missing_count(name, flagged, expected)
+            if fetches < MAX_MISSING_LIST_FETCHES:
+                fetches += 1
+                try:
+                    listed = _fetch_missing_rows(session, href)
+                except (requests.RequestException, ScrapeError):
+                    listed = None
+            elif not cap_warned:
+                cap_warned = True
+                print(f"::warning::missing list fetch cap {MAX_MISSING_LIST_FETCHES}")
+        listed_n = len(listed) if listed else 0
+        too_long = listed is not None and aeries_count > 0 and len(listed) > aeries_count
+        unfiltered = (
+            listed is not None
+            and aeries_count <= 0
+            and any(_row_has_real_score(row) for row in listed)
+        )
+        flagged = 0
+        if listed and not too_long and not unfiltered:
+            matched, number_disagreed = _flag_listed_missing(assignments, listed)
+            if number_disagreed:
+                print(
+                    f"::warning::missing assignments for {slot}: "
+                    "a list number did not match the assignment name"
+                )
+            for row in matched:
+                annotate_assignment_status(row)
+            flagged = _unscored_missing_flags(assignments)
+            if aeries_count > 0 and flagged != aeries_count:
+                _warn_missing_count(slot, flagged, aeries_count)
+        elif aeries_count > 0:
+            flagged = _unscored_missing_flags(assignments)
+            _warn_missing_count(slot, flagged, aeries_count)
+        elif unfiltered:
+            print(f"::warning::missing assignments for {slot}: listed page was not a missing list")
+        total_flagged += flagged
+        print(
+            f"missing check: {student_label} {slot} "
+            f"aeries_count={aeries_count} link_count={link_count} "
+            f"listed={listed_n} flagged={flagged}"
+        )
+        checks.append({
+            "slot": slot,
+            "period": class_meta.get("period"),
+            "course_key": course_match_key(class_meta.get("course_name")),
+            "listed": listed_n,
+            "flagged": flagged,
+        })
+    print(f"missing check: {student_label} total flagged={total_flagged}")
+    return checks
 
 
 def aeries_missing_count(class_meta):
-    try:
-        n = int((class_meta or {}).get("missing_count") or 0)
-    except (TypeError, ValueError):
-        n = 0
-    html = str((class_meta or {}).get("missing_assignments") or "")
-    if "MissingAssignment" not in html:
-        return n
-    soup = BeautifulSoup(html, "html.parser")
-    for el in soup.find_all(True):
-        if not _has_missing_assignment_class(el):
+    return max(
+        _stored_missing_count(class_meta),
+        _link_text_count((class_meta or {}).get("missing_assignments")),
+    )
+
+
+def _missing_bucket_count(items, period, course_key):
+    want_period = _period_value(period)
+    count = 0
+    for item in items or []:
+        if not isinstance(item, dict) or item.get("bucket") != "missing":
             continue
-        match = re.search(r"\d+", el.get_text(" ", strip=True))
-        if match:
-            n = max(n, int(match.group(0)))
-    return n
+        item_period = _period_value(item.get("period"))
+        if want_period is not None and item_period is not None:
+            if item_period == want_period:
+                count += 1
+            continue
+        if course_key and course_match_key(item.get("class_name")) == course_key:
+            count += 1
+    return count
+
+
+def _checks_from_students(students):
+    built = []
+    for index, student in enumerate(students or [], start=1):
+        if not isinstance(student, dict):
+            continue
+        classes = [row for row in (student.get("classes") or []) if isinstance(row, dict)]
+        built.append({
+            "student_index": index,
+            "student_pos": index,
+            "classes": [
+                {
+                    "slot": class_log_position(row, classes),
+                    "period": row.get("period"),
+                    "course_key": course_match_key(row.get("course_name")),
+                    "listed": 0,
+                }
+                for row in classes
+            ],
+        })
+    return built
+
+
+def log_missing_readback(token, students, checks=None):
+    """GET the work doc just written and log missing-bucket counts by position.
+
+    A class whose list had rows but whose read-back bucket is empty warns.
+    The lines carry positions and counts only.
+    """
+    try:
+        remote = family_request("GET", WORK_DOC_PATH, token)
+    except Exception as exc:
+        print(f"::warning::missing readback failed ({type(exc).__name__})")
+        return
+    doc = remote.get("doc") if isinstance(remote, dict) and isinstance(remote.get("doc"), dict) else {}
+    remote_students = doc.get("students") if isinstance(doc.get("students"), list) else []
+    if checks is None:
+        checks = _checks_from_students(students)
+    for check in checks or []:
+        if not isinstance(check, dict):
+            continue
+        student_index = check.get("student_index")
+        label = f"student {student_index}" if student_index else "student ?"
+        pos = check.get("student_pos")
+        entry = None
+        if isinstance(pos, int) and 1 <= pos <= len(remote_students):
+            entry = remote_students[pos - 1]
+        raw_items = entry.get("items") if isinstance(entry, dict) else []
+        items = raw_items if isinstance(raw_items, list) else []
+        flagged_total = 0
+        for cls in check.get("classes") or []:
+            if not isinstance(cls, dict):
+                continue
+            slot = cls.get("slot") or "class"
+            bucket = _missing_bucket_count(items, cls.get("period"), cls.get("course_key"))
+            print(f"missing readback: {label} {slot} bucket={bucket}")
+            try:
+                listed = int(cls.get("listed") or 0)
+            except (TypeError, ValueError):
+                listed = 0
+            try:
+                flagged_total += int(cls.get("flagged") or 0)
+            except (TypeError, ValueError):
+                pass
+            if listed > 0 and bucket == 0:
+                print(f"::warning::missing readback: {label} {slot} listed={listed} bucket=0")
+        bucket_total = sum(
+            1 for item in items
+            if isinstance(item, dict) and item.get("bucket") == "missing"
+        )
+        print(f"missing readback: {label} total bucket={bucket_total}")
+        if flagged_total > bucket_total:
+            print(
+                f"::warning::missing readback: {label} "
+                f"flagged={flagged_total} bucket={bucket_total}"
+            )
 
 
 def is_past_due_ungraded(assignment, today):
@@ -6333,6 +6519,7 @@ def scrape_all():
     failed_sns = set()
     withheld = []
     fresh_scores = []
+    missing_checks = []
     for i, student in enumerate(STUDENTS, start=1):
         label = student_log_label(i)
         prior = previous_by_sn.get(str(student["sn"])) or {}
@@ -6356,7 +6543,9 @@ def scrape_all():
                 summary_listed_classes=listed_classes,
                 header_pages=header_pages,
             )
-            apply_missing_flags(session, classes, class_assignments)
+            class_checks = apply_missing_flags(
+                session, classes, class_assignments, student_index=i
+            )
             if not getattr(switched, "confirmed", True):
                 pages = [getattr(switched, "html", "") or ""]
                 pages.extend(header_pages)
@@ -6463,6 +6652,11 @@ def scrape_all():
 
             student_data["last_scraped"] = datetime.now(timezone.utc).isoformat()
             data["students"].append(student_data)
+            missing_checks.append({
+                "student_index": i,
+                "student_pos": len(data["students"]),
+                "classes": class_checks,
+            })
             fresh_scores.append((label, str(student["sn"]), student_data))
         except Exception as e:
             print(f"  WARNING: scrape failed for {label} ({e})")
@@ -6500,7 +6694,12 @@ def scrape_all():
     except Exception as exc:
         print(f"::warning::progress not saved this run ({exc})")
     try:
-        publish_work_doc(data.get("students") or [], pacific_today(), failed_sns=failed_sns)
+        publish_work_doc(
+            data.get("students") or [],
+            pacific_today(),
+            failed_sns=failed_sns,
+            missing_checks=missing_checks,
+        )
     except Exception as exc:
         print(f"::warning::work doc not saved this run ({exc})")
     print(f"\nData written to {OUTPUT_FILE}")
