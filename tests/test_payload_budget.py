@@ -344,9 +344,11 @@ class ModularWorkDocTests(unittest.TestCase):
             doc = scraper.publish_work_doc(data["students"], today=TODAY)
 
         self.assertIsNotNone(doc)
-        self.assertEqual(calls[-1][0], "PUT")
+        puts = [call for call in calls if call[0] == "PUT"]
+        self.assertEqual(puts[-1][1], "/v1/docs/aeries/work")
+        self.assertEqual(puts[-1][2]["version"], 3)
+        self.assertEqual(calls[-1][0], "GET")
         self.assertEqual(calls[-1][1], "/v1/docs/aeries/work")
-        self.assertEqual(calls[-1][2]["version"], 3)
 
     def test_failed_carried_student_keeps_previous_work_doc_classroom_items(self):
         # First run: both students succeed with full Classroom blocks and Classroom-only items
@@ -394,7 +396,8 @@ class ModularWorkDocTests(unittest.TestCase):
         self.assertEqual(len(cr_only), 1)
         self.assertEqual(cr_only[0]["topic"], "Finals Prep")
         self.assertEqual(cr_only[0]["materials"][0]["url"], "https://drive.google.com/file/d/sg/view")
-        self.assertEqual(calls[-1][2]["version"], 7)
+        puts = [call for call in calls if call[0] == "PUT"]
+        self.assertEqual(puts[-1][2]["version"], 7)
 
 
 if __name__ == "__main__":

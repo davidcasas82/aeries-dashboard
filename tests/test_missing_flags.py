@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import scraper  # noqa: E402
+import work_doc  # noqa: E402
 
 
 DUE = "12/01/2026"
@@ -103,7 +104,12 @@ class MissingListTests(unittest.TestCase):
         session.get.return_value = _Response(200, _table([_row("", "Lab check 2", DUE)]), "https://example.test/list")
         with redirect_stdout(io.StringIO()) as out:
             scraper.apply_missing_flags(session, classes, groups)
-        self.assertEqual(out.getvalue(), "")
+        text = out.getvalue()
+        self.assertIn(
+            "missing check: student ? class 1/1 aeries_count=1 link_count=1 listed=1 flagged=1",
+            text,
+        )
+        self.assertNotIn("::warning::", text)
         self.assertEqual(
             [(row["description"], row["aeries_missing"]) for row in assignments],
             [("Lab check 2", True), ("Warmup sheet", False)],
@@ -267,6 +273,169 @@ class MissingListTests(unittest.TestCase):
         session.get.assert_not_called()
         self.assertFalse(assignments[0]["aeries_missing"])
         self.assertIn("::warning::missing assignments for class 1/1: flagged 0 of 4", out.getvalue())
+
+    def test_zero_count_without_link_text_flags_the_list_into_the_work_doc(self):
+        titles = [f"Lab check {n}" for n in range(1, 5)]
+        rows = [_row(n, title, DUE) for n, title in enumerate(titles, start=1)]
+        rows.append(_row(5, "Warmup sheet", DUE, "10 / 10"))
+        assignments = _parse(rows)
+        html = (
+            '<a class="MissingAssignment" '
+            'href="Widgets/ClassSummary/RedirectToGradebook?GradebookNumber=100'
+            '&amp;Missing=1&amp;Term=F"><span></span></a>'
+        )
+        parsed = scraper.parse_class_summary([{
+            "Period": 4,
+            "CourseName": "Lab Course",
+            "NumMissingAssignments": 0,
+            "MissingAssignments": html,
+        }])
+        self.assertEqual(parsed[0]["missing_count"], 0)
+        classes = [
+            {"period": n, "course_name": f"Course {n}", "missing_count": 0, "missing_assignments": ""}
+            for n in (1, 2, 3)
+        ]
+        classes.append(parsed[0])
+        classes.extend(
+            {"period": n, "course_name": f"Course {n}", "missing_count": 0, "missing_assignments": ""}
+            for n in range(5, 10)
+        )
+        groups = [{
+            "class_name": "4- Lab Course",
+            "period": 4,
+            "assignments": assignments,
+        }]
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table(rows[:4]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            checks = scraper.apply_missing_flags(session, classes, groups, student_index=2)
+        text = out.getvalue()
+        self.assertEqual(session.get.call_count, 1)
+        self.assertEqual(
+            [row["description"] for row in assignments if row["aeries_missing"]],
+            titles,
+        )
+        self.assertFalse(assignments[4]["aeries_missing"])
+        self.assertIn(
+            "missing check: student 2 class 4/9 "
+            "aeries_count=0 link_count=0 listed=4 flagged=4",
+            text,
+        )
+        self.assertNotIn("::warning::", text)
+        for secret in ["Lab Course", "Warmup sheet", *titles, "Course 1"]:
+            self.assertNotIn(secret, text)
+
+        student = {
+            "sn": "s2",
+            "name": "Student 2",
+            "classes": classes,
+            "assignments_by_class": groups,
+        }
+        doc = work_doc.build_work_doc([student], today=TODAY)
+        missing = [item for item in doc["students"][0]["items"] if item["bucket"] == "missing"]
+        self.assertEqual(sorted(item["title"] for item in missing), titles)
+        self.assertEqual(len(missing), 4)
+
+        remote = {"doc": doc, "version": 1}
+
+        def fake_request(method, path, token, payload=None):
+            self.assertEqual(method, "GET")
+            self.assertEqual(path, scraper.WORK_DOC_PATH)
+            self.assertEqual(token, "tok")
+            return remote
+
+        with redirect_stdout(io.StringIO()) as out, mock.patch.object(
+            scraper, "family_request", side_effect=fake_request
+        ):
+            scraper.log_missing_readback("tok", [student], [{
+                "student_index": 2,
+                "student_pos": 1,
+                "classes": checks,
+            }])
+        readback = out.getvalue()
+        self.assertIn("missing readback: student 2 class 4/9 bucket=4", readback)
+        self.assertNotIn("::warning::", readback)
+        for secret in ["Lab Course", "s2", "Student 2", *titles]:
+            self.assertNotIn(secret, readback)
+
+        for item in doc["students"][0]["items"]:
+            if item["bucket"] == "missing":
+                item["bucket"] = "upcoming"
+        with redirect_stdout(io.StringIO()) as out, mock.patch.object(
+            scraper, "family_request", return_value=remote
+        ):
+            scraper.log_missing_readback("tok", [student], [{
+                "student_index": 2,
+                "student_pos": 1,
+                "classes": checks,
+            }])
+        warned = out.getvalue()
+        self.assertIn(
+            "::warning::missing readback: student 2 class 4/9 listed=4 bucket=0",
+            warned,
+        )
+        for secret in ["Lab Course", "s2", "Student 2", *titles]:
+            self.assertNotIn(secret, warned)
+
+    def test_a_scored_page_is_not_treated_as_the_missing_list_when_the_count_is_zero(self):
+        assignments = _parse([
+            _row(1, "Lab check 1", DUE),
+            _row(2, "Warmup sheet", DUE, "10 / 10"),
+        ])
+        html = (
+            '<a href="Widgets/ClassSummary/RedirectToGradebook?Missing=1">'
+            '<span class="MissingAssignment"></span></a>'
+        )
+        classes, groups = _physics(assignments, count=0, html=html)
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table([
+                _row(1, "Lab check 1", DUE),
+                _row(2, "Warmup sheet", DUE, "10 / 10"),
+            ]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups, student_index=1)
+        text = out.getvalue()
+        self.assertTrue(all(row["aeries_missing"] is False for row in assignments))
+        self.assertIn("listed page was not a missing list", text)
+        self.assertIn("aeries_count=0 link_count=0 listed=2 flagged=0", text)
+        self.assertNotIn("Physics", text)
+        self.assertNotIn("Lab check", text)
+
+    def test_fetch_cap_stops_further_missing_list_requests(self):
+        html = LINK.replace(">4<", ">1<")
+        classes = [
+            {
+                "period": n,
+                "course_name": f"Course {n}",
+                "missing_count": 1,
+                "missing_assignments": html,
+            }
+            for n in range(1, 14)
+        ]
+        groups = []
+        session = mock.Mock()
+        session.get.return_value = _Response(
+            200,
+            _table([_row(1, "Lab check 1", DUE)]),
+            scraper.BASE_URL + "/student/GradebookDetails.aspx",
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            scraper.apply_missing_flags(session, classes, groups, student_index=1)
+        self.assertEqual(session.get.call_count, scraper.MAX_MISSING_LIST_FETCHES)
+        self.assertIn(
+            f"::warning::missing list fetch cap {scraper.MAX_MISSING_LIST_FETCHES}",
+            out.getvalue(),
+        )
+        self.assertNotIn("Course", out.getvalue())
+        self.assertNotIn("Lab check", out.getvalue())
 
 
 class _Response:
