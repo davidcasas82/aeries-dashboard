@@ -5102,7 +5102,8 @@ def apply_missing_flags(session, classes, groups, student_index=None):
     """Flag gradebook rows that are on the Missing=1 list.
 
     A stored count of 0 does not skip a class that has a MissingAssignment link.
-    One numbers-only line per class. Returns the per-class checks the work-doc
+    Every class on the schedule is checked. One numbers-only line per class,
+    then one total for the student. Returns the per-class checks the work-doc
     read-back compares against. At most MAX_MISSING_LIST_FETCHES requests.
     """
     student_label = f"student {student_index}" if student_index else "student ?"
@@ -5110,6 +5111,7 @@ def apply_missing_flags(session, classes, groups, student_index=None):
     fetches = 0
     cap_warned = False
     checks = []
+    total_flagged = 0
     for class_meta in rows:
         class_meta = class_meta or {}
         stored = _stored_missing_count(class_meta)
@@ -5158,6 +5160,7 @@ def apply_missing_flags(session, classes, groups, student_index=None):
             _warn_missing_count(slot, flagged, aeries_count)
         elif unfiltered:
             print(f"::warning::missing assignments for {slot}: listed page was not a missing list")
+        total_flagged += flagged
         print(
             f"missing check: {student_label} {slot} "
             f"aeries_count={aeries_count} link_count={link_count} "
@@ -5168,7 +5171,9 @@ def apply_missing_flags(session, classes, groups, student_index=None):
             "period": class_meta.get("period"),
             "course_key": course_match_key(class_meta.get("course_name")),
             "listed": listed_n,
+            "flagged": flagged,
         })
+    print(f"missing check: {student_label} total flagged={total_flagged}")
     return checks
 
 
@@ -5241,7 +5246,9 @@ def log_missing_readback(token, students, checks=None):
         entry = None
         if isinstance(pos, int) and 1 <= pos <= len(remote_students):
             entry = remote_students[pos - 1]
-        items = entry.get("items") if isinstance(entry, dict) else []
+        raw_items = entry.get("items") if isinstance(entry, dict) else []
+        items = raw_items if isinstance(raw_items, list) else []
+        flagged_total = 0
         for cls in check.get("classes") or []:
             if not isinstance(cls, dict):
                 continue
@@ -5252,8 +5259,22 @@ def log_missing_readback(token, students, checks=None):
                 listed = int(cls.get("listed") or 0)
             except (TypeError, ValueError):
                 listed = 0
+            try:
+                flagged_total += int(cls.get("flagged") or 0)
+            except (TypeError, ValueError):
+                pass
             if listed > 0 and bucket == 0:
                 print(f"::warning::missing readback: {label} {slot} listed={listed} bucket=0")
+        bucket_total = sum(
+            1 for item in items
+            if isinstance(item, dict) and item.get("bucket") == "missing"
+        )
+        print(f"missing readback: {label} total bucket={bucket_total}")
+        if flagged_total > bucket_total:
+            print(
+                f"::warning::missing readback: {label} "
+                f"flagged={flagged_total} bucket={bucket_total}"
+            )
 
 
 def is_past_due_ungraded(assignment, today):

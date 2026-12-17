@@ -325,6 +325,7 @@ class MissingListTests(unittest.TestCase):
             "aeries_count=0 link_count=0 listed=4 flagged=4",
             text,
         )
+        self.assertIn("missing check: student 2 total flagged=4", text)
         self.assertNotIn("::warning::", text)
         for secret in ["Lab Course", "Warmup sheet", *titles, "Course 1"]:
             self.assertNotIn(secret, text)
@@ -358,6 +359,7 @@ class MissingListTests(unittest.TestCase):
             }])
         readback = out.getvalue()
         self.assertIn("missing readback: student 2 class 4/9 bucket=4", readback)
+        self.assertIn("missing readback: student 2 total bucket=4", readback)
         self.assertNotIn("::warning::", readback)
         for secret in ["Lab Course", "s2", "Student 2", *titles]:
             self.assertNotIn(secret, readback)
@@ -380,6 +382,117 @@ class MissingListTests(unittest.TestCase):
         )
         for secret in ["Lab Course", "s2", "Student 2", *titles]:
             self.assertNotIn(secret, warned)
+
+    def test_every_class_for_both_students_is_flagged_and_totaled(self):
+        """A zero count on every class still flags each list. Totals are per student."""
+
+        def link(number):
+            return (
+                '<a class="MissingAssignment" '
+                f'href="Widgets/ClassSummary/RedirectToGradebook?GradebookNumber={number}'
+                '&amp;Missing=1"><span></span></a>'
+            )
+
+        def schedule(specs):
+            classes = []
+            groups = []
+            pages = {}
+            for period, count, titles in specs:
+                rows = [_row(n, title, DUE) for n, title in enumerate(titles, start=1)]
+                classes.append({
+                    "period": period,
+                    "course_name": f"Course {period}",
+                    "missing_count": 0,
+                    "missing_assignments": link(period) if count else "",
+                })
+                groups.append({
+                    "class_name": f"{period}- Course {period}",
+                    "period": period,
+                    "assignments": _parse(rows),
+                })
+                if count:
+                    pages[str(period)] = _table(rows)
+            return classes, groups, pages
+
+        # Student 1: two classes with lists, one class with no link.
+        first_classes, first_groups, first_pages = schedule([
+            (1, 2, ["Lab check 1", "Lab check 2"]),
+            (2, 1, ["Lab check 3"]),
+            (3, 0, []),
+        ])
+        # Student 2: a different class, also stored as count 0.
+        second_classes, second_groups, second_pages = schedule([
+            (1, 4, [f"Lab check {n}" for n in range(1, 5)]),
+        ])
+
+        def fetch(pages):
+            def _get(url, allow_redirects=True, timeout=None):
+                number = url.rsplit("GradebookNumber=", 1)[-1].split("&", 1)[0]
+                return _Response(200, pages[number], scraper.BASE_URL + "/student/GradebookDetails.aspx")
+            session = mock.Mock()
+            session.get.side_effect = _get
+            return session
+
+        with redirect_stdout(io.StringIO()) as out:
+            first_checks = scraper.apply_missing_flags(
+                fetch(first_pages), first_classes, first_groups, student_index=1
+            )
+        first_log = out.getvalue()
+        self.assertIn(
+            "missing check: student 1 class 1/3 aeries_count=0 link_count=0 listed=2 flagged=2",
+            first_log,
+        )
+        self.assertIn(
+            "missing check: student 1 class 2/3 aeries_count=0 link_count=0 listed=1 flagged=1",
+            first_log,
+        )
+        self.assertIn(
+            "missing check: student 1 class 3/3 aeries_count=0 link_count=0 listed=0 flagged=0",
+            first_log,
+        )
+        self.assertIn("missing check: student 1 total flagged=3", first_log)
+        self.assertNotIn("::warning::", first_log)
+        for secret in ["Course", "Lab check"]:
+            self.assertNotIn(secret, first_log)
+
+        with redirect_stdout(io.StringIO()) as out:
+            second_checks = scraper.apply_missing_flags(
+                fetch(second_pages), second_classes, second_groups, student_index=2
+            )
+        second_log = out.getvalue()
+        self.assertIn(
+            "missing check: student 2 class 1/1 aeries_count=0 link_count=0 listed=4 flagged=4",
+            second_log,
+        )
+        self.assertIn("missing check: student 2 total flagged=4", second_log)
+        self.assertNotIn("Course", second_log)
+        self.assertNotIn("Lab check", second_log)
+
+        students = [
+            {"sn": "s1", "name": "Student 1", "classes": first_classes, "assignments_by_class": first_groups},
+            {"sn": "s2", "name": "Student 2", "classes": second_classes, "assignments_by_class": second_groups},
+        ]
+        doc = work_doc.build_work_doc(students, today=TODAY)
+        buckets = [
+            sum(1 for item in student["items"] if item["bucket"] == "missing")
+            for student in doc["students"]
+        ]
+        self.assertEqual(buckets, [3, 4])
+
+        remote = {"doc": doc, "version": 1}
+        with redirect_stdout(io.StringIO()) as out, mock.patch.object(
+            scraper, "family_request", return_value=remote
+        ):
+            scraper.log_missing_readback("tok", students, [
+                {"student_index": 1, "student_pos": 1, "classes": first_checks},
+                {"student_index": 2, "student_pos": 2, "classes": second_checks},
+            ])
+        readback = out.getvalue()
+        self.assertIn("missing readback: student 1 total bucket=3", readback)
+        self.assertIn("missing readback: student 2 total bucket=4", readback)
+        self.assertNotIn("::warning::", readback)
+        for secret in ["Course", "Lab check", "s1", "s2", "Student"]:
+            self.assertNotIn(secret, readback)
 
     def test_a_scored_page_is_not_treated_as_the_missing_list_when_the_count_is_zero(self):
         assignments = _parse([
